@@ -36,6 +36,67 @@ Once approved, import the audited files into a separate authenticated clone, on 
 
 Shared files use LF, except `.cmd`/`.bat` check out CRLF. Use relative paths and environment overrides (`SIGNAL_DATA_DIR`); do not paste resolved local paths into shared configuration. If a credential is accidentally committed, stop, revoke it, and review history cleanup before any push.
 
+### Automatic Collaboration
+
+Use one feature branch per developer/task, such as `work/windows-capture` or `work/linux-tests`. Keep `main` for reviewed PRs. `scripts/collab_sync.py` uses only Python 3.12 and Git. The shell examples below use `python`; on Windows replace it with `.\.venv\Scripts\python.exe`, and on Linux with `python3.12` or `.venv/bin/python`. Run all commands from the repository root.
+
+1. Start from a reviewed `origin/main`: `git switch -c work/my-topic origin/main`. Use your own credentials. If Git needs a login, authenticate with a manual `git fetch origin`; the watcher never prompts.
+2. Run one watcher per checkout: use the installed Windows task or the Linux user timer below. As a fallback, use `python -B scripts/collab_sync.py watch --interval 30` in a terminal. Do not run both. Notifications and `.git/signal-sync.log` list branch, author and subject. A fetch reports up to 20 new commits per branch.
+3. After a validated task, the coding agent must review and stage just its files, then run `python -B scripts/collab_sync.py complete -m "Describe the completed change"` and report the result. The same command works for human-authored changes. It audits the staged tree, commits it, and attempts a non-force push of that exact commit to the current `work/*` branch. Do not use `git add .`. A timer cannot infer task completion.
+4. When nobody is using the checkout, `python -B scripts/collab_sync.py idle --interval 30` automatically fast-forwards the current feature branch if clean and retries any approved offline push. Exit with Ctrl+C before starting work. `idle-once` makes one pass. If an existing watcher has the lock, retry the one-shot when the current fetch ends. Never leave `idle` enabled while VS Code, coding agents or build/test processes might write. The regular scheduled/terminal `watch` never updates working files, commits, or pushes.
+5. Use `python -B scripts/collab_sync.py pause` and `resume` to control the shared local watcher for that checkout. Pause takes effect between operations, not in the middle of a Git command. If a crash leaves `.git/signal-sync.lock`, stop the watcher and verify no sync/Git operation is running before removing only that empty directory and resuming. Do not remove Git's own lock files.
+
+If a push fails offline, the local commit is retained and the exact approved tip remains queued. After reconnecting, run `idle-once` on the same branch with a clean workspace. If the branch diverged or has new unaudited local commits, inspect `git status` and `git log --left-right HEAD...origin/<branch>`; resolve on purpose and use the normal reviewed Git workflow. No force-push, auto-merge, stash, retargeting or history rewrite. The automatic allowlist excludes media, assets, model weights, local validation files and broad directory additions; renames/deletions and unusual changes need manual review.
+
+On Windows the installed per-user scheduled task is `PROJECT SIGNAL - Fetch and Notify`. It runs independently of VS Code with a 30-second fetch interval. The deployed watcher is pinned under `.git` so incoming source changes cannot replace the scheduled script. Refresh it deliberately after review. Windows notification settings and Do Not Disturb can suppress notifications; check `.git/signal-sync.log` for shell confirmation and the incoming commit text.
+
+#### Linux Background Setup
+
+Unverified until tested on the second developer's machine. After the reviewed PR lands, use a desktop session with systemd user services, Python 3.12, and Git. The following commands assume the clone is `~/Project-Signal`; adjust both unit paths if it is elsewhere. Authenticate `git fetch origin` interactively once before starting the timer. The service itself never prompts. `notify-send` is optional (typically provided by `libnotify`); it needs the desktop notification service on the user D-Bus session. If unavailable, the user journal and `.git/signal-sync.log` still receive messages.
+
+```bash
+cd ~/Project-Signal
+git fetch origin
+install -m 600 scripts/collab_sync.py .git/signal-collab-sync.py
+mkdir -p ~/.config/systemd/user
+```
+
+Use `~/.config/systemd/user/signal-sync.service`:
+
+```ini
+[Unit]
+Description=Fetch SIGNAL branches and notify about incoming commits
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Project-Signal
+ExecStart=/usr/bin/env python3.12 -B %h/Project-Signal/.git/signal-collab-sync.py once
+```
+
+Use `~/.config/systemd/user/signal-sync.timer`:
+
+```ini
+[Unit]
+Description=Check SIGNAL for incoming commits every 30 seconds
+
+[Timer]
+OnStartupSec=5s
+OnUnitInactiveSec=30s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
+```
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now signal-sync.timer
+systemctl --user start signal-sync.service
+journalctl --user -u signal-sync.service -n 20
+```
+
+The timer needs no open terminal and runs during the user's session. Change `OnUnitInactiveSec` to adjust the interval, then reload and restart the timer. To disable it, use `systemctl --user disable --now signal-sync.timer`. For desktops without systemd, use the single terminal watcher above. On both platforms the interval is approximate: fetch/auth failures, network latency, and notification suppression affect delivery. The timer remains fetch-only; use the explicit idle mode for any fast-forward.
+
 ### First Snapshot Allowlist
 
 Approve only these groups, then re-audit the exact staged files in the separate clone. Do not copy the whole workspace or use `git add .` in this workspace.
