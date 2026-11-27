@@ -13,6 +13,8 @@ import time
 
 SECRET = re.compile(rb'(?i)-----BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[a-z0-9]{30,}|github_pat_[a-z0-9_]{30,}|hf_[a-z0-9]{25,}|sk-(?:proj-)?[a-z0-9_-]{25,}|(?:AKIA|ASIA)[A-Z0-9]{16}|https?://[^/\s:@]+:[^/\s@]+@|(?:secret|password|token|api_key)\s*[=:]\s*[\x22\x27][^\x22\x27\s]{12,}|[a-z]:[/\\]Users[/\\]|/home/\w+')
 ROOT = set('README.md AGENTS.md PROJECT_VISION.md ROADMAP.md HANDOVER.md DEVELOPMENT.md MODEL_SETUP.md THIRD_PARTY.md .gitignore .gitattributes launch.py setup.ps1 SIGNAL.spec requirements.txt requirements-linux-dev.txt requirements-dev.txt requirements-lock.txt'.split()) | {'Setup SIGNAL.cmd', 'Start SIGNAL.cmd'}
+REVIEWED_DOCS = {'docs/NATIVE-MEDIA-PHASE-1.md'}
+NATIVE_SOURCE = re.compile(r'native-media/(?:CMakeLists\.txt|(?:cmake/)?[A-Za-z0-9_-]+\.cmake(?:\.in)?|(?:(?:src|include)/)?[A-Za-z0-9_-]+\.(?:cpp|cc|cxx|h|hpp|hxx))')
 
 
 class Blocked(RuntimeError):
@@ -40,7 +42,8 @@ def ancestor(a, b):
 def audit(paths, tree):
     for path in paths:
         name = Path(path).name
-        if not (path in ROOT or re.fullmatch(r'(?:signal_studio|tests|scripts)/[a-zA-Z0-9_]+\.py', path)):
+        if not (path in ROOT or path in REVIEWED_DOCS or NATIVE_SOURCE.fullmatch(path)
+                or re.fullmatch(r'(?:signal_studio|tests|scripts)/[a-zA-Z0-9_]+\.py', path)):
             raise Blocked(f'Outside automatic source allowlist: {path}')
         if name.startswith('validate_') or name in {'creative_rd_probe.py', 'prepare_vulkan_build.py'}:
             raise Blocked(f'Local-only script: {path}')

@@ -97,7 +97,8 @@ Thumbs.db
 .DS_Store
 
 # Existing internal research and owner-specific tools remain local.
-/docs/
+/docs/*
+!/docs/NATIVE-MEDIA-PHASE-1.md
 /PROGRESS.md
 /VALIDATION.md
 /LICENSE

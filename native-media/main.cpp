@@ -1,0 +1,314 @@
+#include <windows.h>
+#include <obs.h>
+
+#include <atomic>
+#include <chrono>
+#include <filesystem>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <thread>
+
+namespace fs = std::filesystem;
+using namespace std::chrono_literals;
+
+#define OBS_API(X) \
+    X(obs_get_version_string) X(obs_startup) X(obs_shutdown) X(obs_add_data_path) X(obs_wait_for_destroy_queue) \
+    X(obs_reset_video) X(obs_reset_audio) X(obs_open_module) X(obs_init_module) \
+    X(obs_data_create) X(obs_data_release) X(obs_data_set_string) X(obs_data_set_int) X(obs_data_set_bool) \
+    X(obs_source_create) X(obs_source_release) X(obs_set_output_source) \
+    X(obs_scene_create_private) X(obs_scene_release) X(obs_scene_add) X(obs_scene_get_source) X(obs_sceneitem_remove) \
+    X(obs_sceneitem_set_bounds_type) X(obs_sceneitem_set_bounds_alignment) X(obs_sceneitem_set_bounds) \
+    X(obs_video_encoder_create) X(obs_audio_encoder_create) X(obs_encoder_get_id) X(obs_encoder_release) X(obs_enum_encoder_types) \
+    X(obs_encoder_set_video) X(obs_encoder_set_audio) X(obs_get_video) X(obs_get_audio) \
+    X(obs_output_create) X(obs_output_release) X(obs_output_set_video_encoder) X(obs_output_set_audio_encoder) \
+    X(obs_output_start) X(obs_output_stop) X(obs_output_force_stop) X(obs_output_active) \
+    X(obs_output_get_signal_handler) X(obs_output_get_proc_handler) X(obs_output_get_last_error) \
+    X(obs_output_get_total_frames) X(obs_get_total_frames) X(obs_get_lagged_frames) \
+    X(signal_handler_connect) X(proc_handler_call) X(calldata_get_data)
+
+struct Api {
+#define DECLARE(fn) decltype(&::fn) fn = nullptr;
+    OBS_API(DECLARE)
+#undef DECLARE
+    explicit Api(HMODULE dll) {
+#define LOAD(fn) fn = reinterpret_cast<decltype(fn)>(GetProcAddress(dll, #fn)); \
+        if (!fn) throw std::runtime_error("Missing OBS API: " #fn);
+        OBS_API(LOAD)
+#undef LOAD
+    }
+};
+
+static void require(bool ok, const char *message) {
+    if (!ok) throw std::runtime_error(message);
+}
+
+struct Data {
+    Api &api;
+    obs_data_t *value = api.obs_data_create();
+    ~Data() { api.obs_data_release(value); }
+    void str(const char *key, const std::string &v) { api.obs_data_set_string(value, key, v.c_str()); }
+    void integer(const char *key, int v) { api.obs_data_set_int(value, key, v); }
+};
+
+struct Session {
+    Api &api;
+    obs_source_t *screen = nullptr, *audio = nullptr;
+    obs_scene_t *scene = nullptr;
+    obs_sceneitem_t *item = nullptr;
+    obs_encoder_t *video = nullptr, *aac = nullptr;
+    obs_output_t *record = nullptr, *replay = nullptr;
+    std::atomic<bool> saved{false};
+    std::atomic<int> record_stop{999}, replay_stop{999};
+
+    struct StopContext { Api *api; std::atomic<int> *code; };
+    StopContext record_context{&api, &record_stop}, replay_context{&api, &replay_stop};
+    static void on_stop(void *data, calldata_t *event) {
+        auto &context = *static_cast<StopContext *>(data);
+        long long code = 999;
+        context.api->calldata_get_data(event, "code", &code, sizeof(code));
+        *context.code = static_cast<int>(code);
+    }
+    void stop(obs_output_t *out, std::atomic<int> &code) {
+        if (!out || !api.obs_output_active(out)) return;
+        api.obs_output_stop(out);
+        for (int i = 0; i < 200 && (code == 999 || api.obs_output_active(out)); ++i)
+            std::this_thread::sleep_for(50ms);
+        if (api.obs_output_active(out)) api.obs_output_force_stop(out);
+    }
+    ~Session() {
+        stop(record, record_stop);
+        stop(replay, replay_stop);
+        if (record) api.obs_output_release(record);
+        if (replay) api.obs_output_release(replay);
+        api.obs_set_output_source(0, nullptr);
+        api.obs_set_output_source(1, nullptr);
+        if (item) api.obs_sceneitem_remove(item);
+        if (screen) api.obs_source_release(screen);
+        if (audio) api.obs_source_release(audio);
+        if (scene) api.obs_scene_release(scene);
+        if (video) api.obs_encoder_release(video);
+        if (aac) api.obs_encoder_release(aac);
+        api.obs_wait_for_destroy_queue();
+        api.obs_shutdown();
+    }
+
+    obs_output_t *output(const char *id, Data &settings, std::atomic<int> &stop_code) {
+        auto *out = api.obs_output_create(id, id, settings.value, nullptr);
+        require(out, "OBS output unavailable");
+        api.obs_output_set_video_encoder(out, video);
+        api.obs_output_set_audio_encoder(out, aac, 0);
+        api.signal_handler_connect(api.obs_output_get_signal_handler(out), "stop", on_stop,
+                                   &stop_code == &record_stop ? &record_context : &replay_context);
+        return out;
+    }
+
+    void start(obs_output_t *out) {
+        if (!api.obs_output_start(out)) {
+            const char *error = api.obs_output_get_last_error(out);
+            throw std::runtime_error(error ? error : "OBS output failed to start");
+        }
+    }
+};
+
+int wmain(int argc, wchar_t **argv) {
+    if (argc < 3 || argc > 5) {
+        std::cerr << "Usage: signal-native-media.exe OBS_INSTALL NEW_OUTPUT_DIRECTORY [replay_seconds=15] [auto_save_at_seconds=0]\n"
+                     "Captures the primary display and default desktop audio. Ctrl+Shift+F8 toggles recording,\n"
+                     "F9 toggles replay, F10 saves replay, F11 exits (all with Ctrl+Shift).\n";
+        return 2;
+    }
+    try {
+        const fs::path obs = fs::canonical(argv[1]), out = fs::absolute(argv[2]);
+        const int seconds = argc > 3 ? std::stoi(argv[3]) : 15;
+        const int auto_save = argc > 4 ? std::stoi(argv[4]) : 0;
+        require(seconds >= 5 && seconds <= 120 && auto_save >= 0 && auto_save <= 120, "Duration out of bounds");
+        require(fs::is_directory(obs / "obs-plugins/64bit") && fs::is_regular_file(obs / "bin/64bit/obs.dll"),
+                "Expected a Windows OBS installation root");
+        require(fs::create_directory(out), "Output directory must be new");
+        fs::create_directory(out / "module-config");
+        const auto bin = obs / "bin/64bit";
+        wchar_t self[32768];
+        const DWORD length = GetModuleFileNameW(nullptr, self, static_cast<DWORD>(std::size(self)));
+        require(length && length < std::size(self), "Cannot locate prototype executable");
+        const auto helpers = fs::path(self).parent_path();
+        for (const char *name : {"obs-amf-test.exe", "obs-ffmpeg-mux.exe"})
+            require(fs::is_regular_file(helpers / name), "Place the matching OBS helper executables beside the prototype");
+        const wchar_t *old_path = _wgetenv(L"PATH");
+        require(SetEnvironmentVariableW(L"PATH", (bin.wstring() + L";" + (old_path ? old_path : L"")).c_str()),
+                "Cannot set helper process PATH");
+        require(SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS), "Cannot isolate DLL lookup");
+        require(AddDllDirectory(bin.c_str()) && AddDllDirectory((obs / "obs-plugins/64bit").c_str()), "Cannot set OBS DLL lookup");
+        fs::current_path(bin);  // libobs resources and mux helper resolve relative to the OBS binary directory.
+        HMODULE dll = LoadLibraryExW((bin / "obs.dll").c_str(), nullptr, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+        require(dll, "Cannot load installed obs.dll");
+        Api api(dll);
+        require(std::string(api.obs_get_version_string()).rfind("32.1.2", 0) == 0, "Only OBS 32.1.2 is validated by this prototype");
+        require(api.obs_startup("en-US", (out / "module-config").u8string().c_str(), nullptr), "OBS startup failed");
+        Session session{api};
+        api.obs_add_data_path((obs / "data/libobs").u8string().c_str());
+        obs_video_info vi{};
+        vi.graphics_module = "libobs-d3d11.dll";
+        vi.fps_num = 60; vi.fps_den = 1;
+        vi.base_width = vi.output_width = 1920; vi.base_height = vi.output_height = 1080;
+        vi.output_format = VIDEO_FORMAT_NV12; vi.colorspace = VIDEO_CS_709; vi.range = VIDEO_RANGE_PARTIAL;
+        vi.gpu_conversion = true; vi.scale_type = OBS_SCALE_BICUBIC;
+        require(api.obs_reset_video(&vi) == OBS_VIDEO_SUCCESS, "D3D11/NV12 initialization failed");
+        obs_audio_info ai{48000, SPEAKERS_STEREO};
+        require(api.obs_reset_audio(&ai), "Audio initialization failed");
+        for (const char *name : {"win-capture", "win-wasapi", "obs-ffmpeg"}) {
+            obs_module_t *module = nullptr;
+            require(api.obs_open_module(&module, (obs / "obs-plugins/64bit" / (std::string(name) + ".dll")).u8string().c_str(),
+                                        (obs / "data/obs-plugins" / name).u8string().c_str()) == MODULE_SUCCESS &&
+                    api.obs_init_module(module), name);
+        }
+        bool amf = false;
+        const char *id = nullptr;
+        for (size_t i = 0; api.obs_enum_encoder_types(i, &id); ++i)
+            amf |= std::string(id) == "h264_texture_amf";
+        require(amf, "AMD texture AMF was not registered; no silent fallback");
+        Data display{api}, desktop{api}, video{api}, audio{api}, file{api}, buffer{api};
+        DISPLAY_DEVICEA adapter{}, monitor{};
+        adapter.cb = sizeof(adapter); monitor.cb = sizeof(monitor);
+        for (DWORD i = 0; EnumDisplayDevicesA(nullptr, i, &adapter, 0); ++i) {
+            if ((adapter.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE) &&
+                EnumDisplayDevicesA(adapter.DeviceName, 0, &monitor, EDD_GET_DEVICE_INTERFACE_NAME)) break;
+        }
+        require(monitor.DeviceID[0], "Cannot identify primary display");
+        display.str("monitor_id", monitor.DeviceID);
+        display.integer("method", 2); // OBS Windows Graphics Capture.
+        session.screen = api.obs_source_create("monitor_capture", "Display", display.value, nullptr);
+        session.audio = api.obs_source_create("wasapi_output_capture", "Desktop audio", desktop.value, nullptr);
+        require(session.screen && session.audio, "Display or WASAPI source creation failed");
+        session.scene = api.obs_scene_create_private("SIGNAL capture");
+        require(session.scene, "Scene creation failed");
+        auto *item = session.item = api.obs_scene_add(session.scene, session.screen);
+        require(item, "Cannot add display to scene");
+        vec2 dimensions{}; dimensions.x = 1920; dimensions.y = 1080;
+        api.obs_sceneitem_set_bounds_type(item, OBS_BOUNDS_SCALE_INNER);
+        api.obs_sceneitem_set_bounds_alignment(item, OBS_ALIGN_CENTER);
+        api.obs_sceneitem_set_bounds(item, &dimensions);
+        video.str("rate_control", "CBR"); video.str("preset", "quality");
+        video.integer("bitrate", 16000); video.integer("keyint_sec", 2);
+        audio.integer("bitrate", 192);
+        session.video = api.obs_video_encoder_create("h264_texture_amf", "Shared AMF", video.value, nullptr);
+        session.aac = api.obs_audio_encoder_create("ffmpeg_aac", "Shared AAC", audio.value, 0, nullptr);
+        require(session.video && session.aac, "AMD texture AMF or OBS AAC unavailable; no silent fallback");
+        api.obs_encoder_set_video(session.video, api.obs_get_video());
+        api.obs_encoder_set_audio(session.aac, api.obs_get_audio());
+        buffer.str("directory", out.u8string()); buffer.str("format", "Replay-%CCYY-%MM-%DD-%hh-%mm-%ss");
+        buffer.str("extension", "mkv"); buffer.integer("max_time_sec", seconds); buffer.integer("max_size_mb", 300);
+        api.obs_data_set_bool(buffer.value, "allow_spaces", true);
+        bool attached = false;
+        auto attach = [&] {
+            if (attached) return;
+            api.obs_set_output_source(0, api.obs_scene_get_source(session.scene));
+            api.obs_set_output_source(1, session.audio);
+            attached = true;
+        };
+        unsigned recording_number = 0;
+        auto start_record = [&] {
+            attach();
+            const auto path = out / ("recording-" + std::to_string(++recording_number) + ".mkv");
+            file.str("path", path.u8string());
+            session.record_stop = 999;
+            session.record = session.output("ffmpeg_muxer", file, session.record_stop);
+            session.start(session.record);
+            std::cout << "Recording: " << path.u8string() << std::endl;
+        };
+        auto replay_started = std::chrono::steady_clock::now();
+        auto start_replay = [&] {
+            attach();
+            session.replay_stop = 999;
+            session.replay = session.output("replay_buffer", buffer, session.replay_stop);
+            api.signal_handler_connect(api.obs_output_get_signal_handler(session.replay), "saved",
+                [](void *state, calldata_t *) { *static_cast<std::atomic<bool> *>(state) = true; }, &session.saved);
+            session.start(session.replay);
+            replay_started = std::chrono::steady_clock::now();
+            std::cout << "Replay enabled (target " << seconds << " s; filling)" << std::endl;
+        };
+        auto stop_output = [&](obs_output_t *&output, std::atomic<int> &code, const char *label) {
+            if (!output) return;
+            const int frames = api.obs_output_get_total_frames(output);
+            session.stop(output, code);
+            require(code == OBS_OUTPUT_SUCCESS, "Output finalization failed");
+            api.obs_output_release(output);
+            output = nullptr;
+            std::cout << label << "; frames=" << frames << std::endl;
+            if (!session.record && !session.replay) {
+                api.obs_set_output_source(0, nullptr);
+                api.obs_set_output_source(1, nullptr);
+                attached = false;
+            }
+        };
+        if (!auto_save) {
+            for (int key = 0; key < 4; ++key)
+                require(RegisterHotKey(nullptr, key + 1, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_F8 + key),
+                        "Could not register Ctrl+Shift+F8/F9/F10/F11; close other hotkey owners");
+        } else {
+            start_replay();
+            start_record();
+        }
+        std::cout << "Output: " << out.u8string() << "\nEncoder: " << api.obs_encoder_get_id(session.video)
+                  << "\nCtrl+Shift+F8 Record | F9 Replay | F10 Save replay | F11 Exit" << std::endl;
+        const auto started = std::chrono::steady_clock::now();
+        auto requested = started;
+        bool pending = false, sent = false, stopping = false, tested_toggles = false;
+        int requested_frames = 0;
+        while (!stopping || pending) {
+            const auto now = std::chrono::steady_clock::now();
+            bool save = auto_save && !sent && now - started >= std::chrono::seconds(auto_save);
+            MSG message{};
+            while (PeekMessageW(&message, nullptr, WM_HOTKEY, WM_HOTKEY, PM_REMOVE)) {
+                if (message.wParam == 4) stopping = true;
+                if (stopping) continue;
+                if (pending && (message.wParam == 1 || message.wParam == 2)) {
+                    std::cout << "Wait for the replay save before toggling outputs." << std::endl;
+                    continue;
+                }
+                if (message.wParam == 1) {
+                    if (session.record) stop_output(session.record, session.record_stop, "Recording saved");
+                    else start_record();
+                }
+                if (message.wParam == 2) {
+                    if (session.replay) stop_output(session.replay, session.replay_stop, "Replay disabled");
+                    else start_replay();
+                }
+                save |= message.wParam == 3;
+            }
+            if (save && !pending && !stopping && (!session.replay || now - replay_started < 3s)) {
+                std::cout << "Enable replay and let it fill for at least 3 seconds." << std::endl;
+            } else if (save && !pending && !stopping) {
+                session.saved = false;
+                requested = now; requested_frames = session.record ? api.obs_output_get_total_frames(session.record) : 0;
+                calldata_t args{};
+                require(api.proc_handler_call(api.obs_output_get_proc_handler(session.replay), "save", &args), "Replay save procedure unavailable");
+                pending = sent = true;
+            }
+            if (pending && session.saved) {
+                std::cout << "Replay saved; latency_ms=" << std::chrono::duration_cast<std::chrono::milliseconds>(now - requested).count()
+                          << " recording_frames_during_save=" << (session.record ? api.obs_output_get_total_frames(session.record) - requested_frames : 0) << std::endl;
+                pending = false;
+            }
+            require(!pending || now - requested < 15s, "Replay save event timed out");
+            if (auto_save && sent && !pending && !tested_toggles && now - requested >= 2s) {
+                stop_output(session.replay, session.replay_stop, "Replay disabled");
+                require(api.obs_output_active(session.record), "Recording stopped with replay");
+                start_replay();
+                stop_output(session.record, session.record_stop, "Recording saved");
+                require(api.obs_output_active(session.replay), "Replay stopped with recording");
+                tested_toggles = true;
+            }
+            if (tested_toggles && now - requested >= 4s) stopping = true;
+            require((!session.record || api.obs_output_active(session.record)) &&
+                    (!session.replay || api.obs_output_active(session.replay)), "Capture output stopped unexpectedly");
+            std::this_thread::sleep_for(10ms);
+        }
+        std::cout << "Frames rendered=" << api.obs_get_total_frames() << " render lag=" << api.obs_get_lagged_frames() << std::endl;
+        stop_output(session.record, session.record_stop, "Recording saved");
+        stop_output(session.replay, session.replay_stop, "Replay disabled");
+    } catch (const std::exception &error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}
