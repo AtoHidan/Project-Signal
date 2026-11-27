@@ -1,0 +1,24 @@
+# Native Qt only: no Qt WebEngine, browser runtime, or local HTTP server.
+PySide6-Essentials==6.12.0
+PySide6-Addons==6.12.0
+numpy==2.5.5
+# PyAV 19 removed metadata_errors, still used by faster-whisper 1.2.1.
+av==16.1.0
+psutil==7.2.2
+imageio-ffmpeg==0.8.1
+faster-whisper==1.2.1
+# Offline HUD OCR using existing Windows OCR languages; no language-pack installer.
+winrt-runtime==4.2.1; sys_platform == "win32"
+winrt-Windows.Foundation==4!10.0.28000.2957; sys_platform == "win32"
+winrt-Windows.Foundation.Collections==4!10.0.28000.2957; sys_platform == "win32"
+winrt-Windows.Globalization==4!10.0.28000.2957; sys_platform == "win32"
+winrt-Windows.Graphics.Imaging==4!10.0.28000.2957; sys_platform == "win32"
+winrt-Windows.Media.Ocr==4!10.0.28000.2957; sys_platform == "win32"
+winrt-Windows.Storage==4!10.0.28000.2957; sys_platform == "win32"
+winrt-Windows.Storage.Streams==4!10.0.28000.2957; sys_platform == "win32"
+# Small offline OCR; loaded only in a disposable processing worker.
+rapidocr-onnxruntime==1.4.4
+opencv-python==5.1.0.95
+pillow==13.0.0
+# Native WASAPI system / microphone capture; small PortAudio binding, no driver.
+PyAudioWPatch==0.2.12.8; sys_platform == "win32"

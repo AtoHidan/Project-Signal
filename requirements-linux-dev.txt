@@ -1,0 +1,3 @@
+# Shared-development bootstrap for Python 3.12 x86-64; not yet Linux-verified.
+-r requirements.txt
+pytest==9.2.0
