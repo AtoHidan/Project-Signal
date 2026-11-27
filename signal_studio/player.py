@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QFormLayout,QLabe
     QDoubleSpinBox,QPlainTextEdit,QComboBox,QCheckBox,QMessageBox,QPushButton,QGroupBox,QLineEdit,QListWidget)
 
 from .ui import Preview,button,label
+from .playback_controls import accelerated, add_audio_controls, bind_seek
 
 
 class WaveBus(QObject):
@@ -23,9 +24,23 @@ class Waveform(QLabel):
     def __init__(self,path,store):
         super().__init__();self.samples=[];self.position=0;self.seconds=0;self.marks=[];self.selection=None;self.drag_start=None;self.setMinimumHeight(65)
         self.setToolTip('Audio waveform · click to seek');self.bus=WaveBus(self);self.bus.loaded.connect(self.ready)
-        self.stopping=threading.Event()
+        self.stopping=threading.Event();self.playing=threading.Event()
         self.thread=threading.Thread(target=self.load,args=(Path(path),store),daemon=True);self.thread.start()
     def ready(self,value):self.samples,self.seconds=value;self.update()
+    def follow(self,player):
+        from PySide6.QtMultimedia import QMediaPlayer
+        def playback_state(state):
+            if state==QMediaPlayer.PlaybackState.PlayingState:self.playing.set()
+            else:self.playing.clear()
+        if accelerated():
+            player.playbackStateChanged.connect(playback_state)
+            playback_state(player.playbackState())
+        def duration_changed(milliseconds):
+            if milliseconds>0 and not self.samples:
+                self.seconds=milliseconds/1000;self.update()
+        player.durationChanged.connect(duration_changed)
+        duration_changed(player.duration())
+        self.seek.connect(lambda seconds:player.setPosition(int(seconds*1000)))
     def set_position(self,milliseconds):
         self.position=milliseconds/1000;self.update()
     def load(self,path,store):
@@ -41,6 +56,7 @@ class Waveform(QLabel):
                 if not container.streams.audio:self.bus.loaded.emit(([],duration));return
                 stream=container.streams.audio[0]
                 for frame in container.decode(stream):
+                    while self.playing.is_set() and not self.stopping.wait(.05):pass
                     if self.stopping.is_set():return
                     stamp=float(frame.time or 0)
                     index=min(len(peaks)-1,max(0,int(stamp/max(duration,0.01)*len(peaks))))
@@ -66,7 +82,7 @@ class Waveform(QLabel):
         for mark in self.marks:
             x=int(float(mark.get('time',mark.get('start',0)))/max(.01,self.seconds)*width)
             painter.setPen(QColor('#e6bd80'));painter.drawLine(x,0,x,self.height())
-        if self.selection:
+        if self.selection and self.seconds>0:
             a,b=sorted(self.selection);painter.fillRect(int(a/self.seconds*width),0,max(1,int((b-a)/self.seconds*width)),self.height(),QColor(174,99,233,65))
     def mousePressEvent(self,event):
         self.drag_start=max(0,min(self.seconds,event.position().x()/self.width()*self.seconds))
@@ -79,7 +95,9 @@ class Waveform(QLabel):
             a,b=sorted((self.drag_start,end));self.selection=(a,b);self.rangeSelected.emit(a,b)
         else:self.seek.emit(end)
         self.drag_start=None;self.update()
-    def stop(self):self.stopping.set();self.thread.join(timeout=1)
+    def stop(self):
+        self.stopping.set()
+        if not accelerated():self.thread.join(timeout=1)
 
 
 class SourcePlayer(QDialog):
@@ -89,10 +107,12 @@ class SourcePlayer(QDialog):
         from PySide6.QtMultimediaWidgets import QVideoWidget
         self.recording=recording;self.store=store;self.setWindowTitle(recording['name']+' · SIGNAL');self.resize(1080,800)
         root=QVBoxLayout(self);root.addWidget(label(recording['name'],'heading'))
-        video=QVideoWidget();root.addWidget(video,1);self.player=QMediaPlayer(self);audio=QAudioOutput(self);audio.setVolume(0.6);self.player.setAudioOutput(audio);self.player.setVideoOutput(video)
-        self.waveform=Waveform(recording['path'],store);self.waveform.seek.connect(lambda t:self.player.setPosition(int(t*1000)));self.player.positionChanged.connect(self.waveform.set_position);root.addWidget(self.waveform)
+        video=QVideoWidget();root.addWidget(video,1);self.player=QMediaPlayer(self);self.audio=QAudioOutput(self);self.audio.setVolume(0.6);self.player.setAudioOutput(self.audio);self.player.setVideoOutput(video)
+        self.waveform=Waveform(recording['path'],store);self.waveform.follow(self.player);self.player.positionChanged.connect(self.waveform.set_position);root.addWidget(self.waveform)
         self.waveform.marks=json.loads(recording.get('manual','[]'));self.waveform.rangeSelected.connect(self.mark_range)
-        controls=QHBoxLayout();controls.addWidget(button('Play / pause',self.toggle));seek=QSlider(Qt.Orientation.Horizontal);seek.sliderMoved.connect(self.player.setPosition);self.player.positionChanged.connect(lambda v:seek.setValue(v) if not seek.isSliderDown() else None);self.player.durationChanged.connect(lambda d:seek.setRange(0,d));controls.addWidget(seek,1)
+        controls=QHBoxLayout();controls.addWidget(button('Play / pause',self.toggle));seek=QSlider(Qt.Orientation.Horizontal);bind_seek(seek,self.player);self.player.positionChanged.connect(lambda v:seek.setValue(v) if not seek.isSliderDown() else None);self.player.durationChanged.connect(lambda d:seek.setRange(0,d));controls.addWidget(seek,1)
+        controls.addWidget(button('Stop',self.player.stop))
+        add_audio_controls(controls,self.audio,self)
         controls.addWidget(button('Bookmark current moment',self.bookmark));root.addLayout(controls)
         self.status=label('Markers are saved on the original source timeline.','muted',True);root.addWidget(self.status)
         self.player.errorOccurred.connect(lambda *args:self.status.setText(self.player.errorString()))
@@ -124,7 +144,7 @@ class Review(Preview):
         super().__init__(clip,store,parent)
         self.setWindowTitle('Review · '+(clip['title'] or 'SIGNAL creation'));self.resize(1250,900)
         left=self.layout().itemAt(0).layout()
-        self.waveform=Waveform(clip['path'],store);self.player.positionChanged.connect(self.waveform.set_position);self.waveform.seek.connect(lambda t:self.player.setPosition(int(t*1000)));left.insertWidget(1,self.waveform)
+        self.waveform=Waveform(clip['path'],store);self.player.positionChanged.connect(self.waveform.set_position);self.waveform.follow(self.player);left.insertWidget(1,self.waveform)
         from .playback import PlaybackMonitor
         self.monitor=PlaybackMonitor(self,self.player,store,self.video_error)
         left.addWidget(button("Editor's summary and decisions",self.summary))

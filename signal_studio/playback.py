@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QSlider,QLabel
 from PySide6.QtMultimedia import QMediaPlayer,QAudioOutput
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from .ui import label,button,duration
+from .playback_controls import add_audio_controls, bind_seek
 
 
 class PlaybackMonitor:
@@ -35,7 +36,9 @@ class MediaViewer(QWidget):
         super().__init__(parent);self.store=store;self.path=None;self.waveform=None
         root=QVBoxLayout(self);root.setContentsMargins(0,0,0,0);self.video=QVideoWidget();self.video.setMinimumSize(280,158);root.addWidget(self.video,1)
         self.player=QMediaPlayer(self);self.audio=QAudioOutput(self);self.audio.setVolume(.6);self.player.setAudioOutput(self.audio);self.player.setVideoOutput(self.video)
-        controls=QHBoxLayout();controls.addWidget(button('Play / pause',self.toggle));self.seek=QSlider(Qt.Orientation.Horizontal);self.seek.sliderMoved.connect(self.player.setPosition);controls.addWidget(self.seek,1)
+        controls=QHBoxLayout();controls.addWidget(button('Play / pause',self.toggle));self.seek=QSlider(Qt.Orientation.Horizontal);bind_seek(self.seek,self.player);controls.addWidget(self.seek,1)
+        controls.addWidget(button('Stop',self.player.stop))
+        add_audio_controls(controls,self.audio,self)
         self.clock=label('00:00 / 00:00','muted');controls.addWidget(self.clock);root.addLayout(controls)
         self.player.durationChanged.connect(lambda d:self.seek.setRange(0,d));self.player.positionChanged.connect(self.position)
         self.status=label('Select a completed production to review.','muted',True);root.addWidget(self.status)
@@ -43,10 +46,11 @@ class MediaViewer(QWidget):
         self.monitor=PlaybackMonitor(self,self.player,store,self.status)
     def load(self,path,marks=()):
         self.player.stop();self.player.setSource(QUrl());self.path=Path(path)
+        self.monitor.timer.start()
         if self.waveform:self.waveform.stop();self.layout().removeWidget(self.waveform);self.waveform.deleteLater();self.waveform=None
         if not self.path.is_file():self.status.setText('This file is missing. Locate it in Library.');return
         from .player import Waveform
-        self.waveform=Waveform(str(path),self.store);self.waveform.marks=list(marks);self.waveform.seek.connect(lambda t:self.player.setPosition(int(t*1000)));self.layout().insertWidget(1,self.waveform)
+        self.waveform=Waveform(str(path),self.store);self.waveform.marks=list(marks);self.waveform.follow(self.player);self.layout().insertWidget(1,self.waveform)
         self.player.setSource(QUrl.fromLocalFile(str(self.path)));self.status.setText(self.path.name+' · Ready')
     def position(self,value):
         if not self.seek.isSliderDown():self.seek.setValue(value)

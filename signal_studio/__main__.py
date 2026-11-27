@@ -4,6 +4,8 @@ import sys
 
 
 def main():
+    from .playback_controls import configure_backend
+    configure_backend()
     if len(sys.argv)>1 and sys.argv[1]=='--capture-test':
         import json,time
         from .store import Store
