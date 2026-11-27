@@ -99,7 +99,7 @@ The timer needs no open terminal and runs during the user's session. Change `OnU
 
 ### First Snapshot Allowlist
 
-For subsequent reviewed native work, the completion audit also permits `native-media/CMakeLists.txt`, `.cmake`/`.cmake.in` definitions at the root or in `cmake/`, and C++ source/header files at the root or in `src/` or `include/`. The only reviewed `docs/` exception is `docs/NATIVE-MEDIA-PHASE-1.md`. Other notes and raw diagnostics remain local. Ignore rules, regular-file and size checks, and credential scanning still apply; do not stage SDKs, generated files, or third-party binaries.
+For subsequent reviewed native work, the completion audit also permits `native-media/CMakeLists.txt`, `.cmake`/`.cmake.in` definitions at the root or in `cmake/`, and C++ source/header files at the root or in `src/` or `include/`. The reviewed `docs/` exceptions are `docs/NATIVE-MEDIA-PHASE-1.md` and `docs/NATIVE-MEDIA-PHASE-2.md`. Other notes and raw diagnostics remain local. Ignore rules, regular-file and size checks, and credential scanning still apply; do not stage SDKs, generated files, or third-party binaries.
 
 Approve only these groups, then re-audit the exact staged files in the separate clone. Do not copy the whole workspace or use `git add .` in this workspace.
 

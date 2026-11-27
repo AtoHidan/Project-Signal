@@ -1,0 +1,287 @@
+"""Supervise the optional OBS worker without moving media through Python."""
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+from pathlib import Path
+import queue
+import re
+import shutil
+import subprocess
+import threading
+import time
+
+from .capture import Capture, active_game
+from .media import ingest, spawn
+
+
+def capture_backend(store, notify):
+    mode = os.environ.get('SIGNAL_CAPTURE_BACKEND', 'legacy')
+    if mode == 'legacy':
+        return Capture(store, notify)
+    if mode != 'native':
+        raise ValueError('SIGNAL_CAPTURE_BACKEND must be native or legacy.')
+    return NativeCapture(store, notify)
+
+
+def import_native(store, path):
+    if store.rows('SELECT id FROM recordings WHERE path=?', (str(path.resolve()),)):
+        return
+    ingest(store, path, stable_seconds=0)
+
+
+def recover_native(store, row):
+    folder = Path(row['folder'])
+    if not re.fullmatch(r'signal-native-\d+', folder.name) or folder.resolve() != folder:
+        raise ValueError('Not a managed native capture folder.')
+    files = [path for path in folder.glob('*.mkv') if not path.is_symlink() and is_capture_file(path.name)]
+    if not files:
+        raise ValueError('No recoverable native recordings in this session.')
+    for path in files:
+        import_native(store, path)
+    store.execute("UPDATE capture_sessions SET state='saved',ended=?,error='' WHERE id=?", (time.time(), row['id']))
+    return folder
+
+
+def is_capture_file(name):
+    return bool(re.fullmatch(r'(?:recording-\d+|Replay-[0-9_-]+(?: \(\d+\))?)\.mkv', name))
+
+
+class NativeCapture:
+    def __init__(self, store, notify=lambda message: None):
+        self.store, self.notify = store, notify
+        self.status = 'Native capture ready'
+        self.manual_since = None
+        self.replay = False
+        self.process = self.worker = None
+        self.requests = queue.Queue()
+        self.events = queue.Queue()
+        self.stopping = threading.Event()
+        self.folder = self.session = None
+        self.imports = {}
+        self.markers = []
+
+    @property
+    def recording(self):
+        return self.manual_since is not None
+
+    @property
+    def buffering(self):
+        return self.process is not None
+
+    def request(self, action):
+        if not self.stopping.is_set():
+            self.requests.put(action)
+
+    def start(self):
+        self.worker = threading.Thread(target=self.loop, name='signal-native-capture', daemon=True)
+        self.worker.start()
+
+    def close(self, timeout=20):
+        self.stopping.set()
+        self.requests.put(None)
+        if self.worker is None:
+            return True
+        self.worker.join(timeout)
+        return not self.worker.is_alive()
+
+    def begin(self, settings):
+        exe = Path(os.environ.get('SIGNAL_NATIVE_MEDIA_EXE', ''))
+        obs = Path(os.environ.get('SIGNAL_OBS_ROOT', ''))
+        if os.name != 'nt' or not exe.is_absolute() or not exe.is_file() or not obs.is_absolute():
+            raise ValueError('Native capture unavailable: configure the local OBS worker and OBS installation.')
+        if ((settings['capture_audio'] and settings['capture_audio_device'] != -1) or
+                (settings['capture_microphone'] and settings['capture_mic_device'] != -1)):
+            raise ValueError('Native capture requires Windows default audio devices. Select defaults or use explicit legacy rollback.')
+        parent = Path(settings['capture_dir']).expanduser() if settings['capture_dir'] else self.store.root / 'capture'
+        parent.mkdir(parents=True, exist_ok=True)
+        self.folder = parent.resolve() / f'signal-native-{time.time_ns()}'
+        self.reserve = max(1, settings['reserve_gb']) * 1024**3
+        if shutil.disk_usage(parent).free < self.reserve:
+            raise OSError('Reserved free storage reached.')
+        self.events = queue.Queue()
+        self.imports.clear()
+        self.session = self.store.execute('INSERT INTO capture_sessions(folder,state,options,started) VALUES(?,?,?,?)',
+                                          (str(self.folder), 'capturing', json.dumps({'_native_capture': True}), time.time()))
+        log = self.store.root / 'native-capture.log'
+        with log.open('wb') as errors:
+            self.process = spawn([exe, obs, self.folder, settings['replay_seconds'], '--ipc-v1',
+                                  settings['capture_height'], settings['capture_fps'], settings['capture_bitrate'],
+                                  int(settings['capture_audio']), int(settings['capture_microphone'])],
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors)
+        process, events = self.process, self.events
+
+        def read():
+            logged = 0
+            with process.stdout, (log.parent / 'native-capture-events.log').open('wb') as diagnostics:
+                for line in process.stdout:
+                    if line.startswith(b'SIGNAL1\t'):
+                        kind, _, value = line[8:].rstrip(b'\r\n').partition(b'\t')
+                        events.put((kind.decode('ascii', 'replace'), value.decode('utf-8', 'replace')))
+                    elif logged < 65536 and line.startswith((b'error:', b'warning:', b'debug: send_', b'Replay saved;', b'Frames rendered=')):
+                        diagnostics.write(line[:2048])
+                        diagnostics.flush()
+                        logged += min(len(line), 2048)
+            events.put(('eof', ''))
+
+        threading.Thread(target=read, name='signal-native-events', daemon=True).start()
+
+    def send(self, action):
+        self.process.stdin.write(action.encode('ascii') + b'\n')
+        self.process.stdin.flush()
+
+    def event(self, kind, value, pool):
+        if kind == 'recording':
+            self.manual_since = time.monotonic()
+            self.markers = []
+            self.status = 'Recording gameplay (native OBS)'
+            self.notify('Recording started')
+        elif kind in ('recording-saved', 'replay-saved'):
+            if not is_capture_file(value):
+                raise ValueError('Invalid native output filename.')
+            path = self.folder / value
+            if path.resolve().parent != self.folder or path.is_symlink():
+                raise ValueError('Native output is outside its session.')
+            markers = self.markers.copy() if kind == 'recording-saved' else []
+            if kind == 'recording-saved':
+                self.manual_since = None
+                self.status = 'Replay enabled' if self.replay else 'Native capture ready'
+            if value not in self.imports:
+                def save():
+                    import_native(self.store, path)
+                    if markers:
+                        self.store.execute("UPDATE recordings SET manual=? WHERE path=? AND manual='[]'",
+                                           (json.dumps(markers), str(path)))
+                self.imports[value] = pool.submit(save)
+                self.notify('Saved recording' if kind == 'recording-saved' else 'Saved replay')
+        elif kind in ('replay-on', 'replay-off'):
+            self.replay = kind == 'replay-on'
+            if not self.recording:
+                self.status = 'Replay enabled (allow time to fill)' if self.replay else 'Native capture ready'
+            self.notify('Replay enabled' if self.replay else 'Replay disabled')
+        elif kind == 'notice':
+            self.notify(value)
+        elif kind == 'error':
+            raise OSError(value)
+        return kind
+
+    def finish(self, pool, error=''):
+        process = self.process
+        if process:
+            try:
+                if process.poll() is None:
+                    self.send('quit')
+            except OSError:
+                pass
+            process.stdin.close()
+            deadline = time.monotonic() + 38
+            ended = False
+            while time.monotonic() < deadline:
+                try:
+                    kind, value = self.events.get(timeout=.1)
+                except queue.Empty:
+                    continue
+                if kind == 'eof':
+                    ended = True
+                    break
+                try:
+                    self.event(kind, value, pool)
+                except Exception as exc:
+                    error = error or str(exc)
+            try:
+                process.wait(timeout=3 if ended else 0)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+                error = error or 'Native worker timed out; saved files were retained.'
+            if process.returncode:
+                error = error or f'Native worker exited ({process.returncode}); see native-capture.log.'
+        self.process = None
+        self.manual_since = None
+        self.replay = False
+        for future in self.imports.values():
+            try:
+                future.result()
+            except Exception as exc:
+                error = error or f'Capture saved but import needs attention: {exc}'
+        self.imports.clear()
+        if self.session is not None:
+            self.store.execute('UPDATE capture_sessions SET state=?,error=?,ended=? WHERE id=?',
+                               ('interrupted' if error else 'saved', error, time.time(), self.session))
+            self.session = None
+        self.status = 'Native capture needs attention' if error else 'Native capture ready'
+        if error:
+            self.notify(f'Capture failed: {error}')
+
+    def loop(self):
+        auto_session = False
+        next_check = 0
+        auto_retry = 0
+        idle_since = None
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix='signal-capture-import') as pool:
+            try:
+                if self.store.settings()['replay_enabled']:
+                    self.requests.put('restore-buffer')
+                while not self.stopping.is_set():
+                    try:
+                        action = self.requests.get(timeout=.1 if self.process else .5)
+                    except queue.Empty:
+                        action = None
+                    if self.stopping.is_set():
+                        break
+                    try:
+                        now = time.monotonic()
+                        if now >= next_check:
+                            next_check = now + 1
+                            settings = self.store.settings()
+                            if self.process and shutil.disk_usage(self.folder).free < self.reserve:
+                                raise OSError('Reserved free storage reached.')
+                            if not action and settings['auto_record'] and now >= auto_retry:
+                                game = bool(active_game(settings['game_processes']))
+                                if game and not self.recording:
+                                    action, auto_session = 'record', True
+                                elif not game and auto_session and self.recording:
+                                    action, auto_session = 'record', False
+                        if action in ('record', 'buffer', 'restore-buffer'):
+                            idle_since = None
+                            if not self.process:
+                                self.begin(self.store.settings())
+                                kind, value = self.events.get(timeout=12)
+                                if self.event(kind, value, pool) != 'ready':
+                                    raise OSError('Native capture did not start; see native-capture.log.')
+                            self.send('buffer' if action == 'restore-buffer' else action)
+                        elif action == 'replay':
+                            if self.process and self.replay:
+                                self.send(action)
+                            else:
+                                self.notify('Replay unavailable: enable the buffer first.')
+                        elif action == 'bookmark':
+                            if self.recording:
+                                self.markers.append({'time': time.monotonic() - self.manual_since, 'label': 'Capture bookmark'})
+                                self.notify('Moment bookmarked')
+                            else:
+                                self.notify('Start recording before bookmarking in native mode.')
+                        while self.process:
+                            try:
+                                kind, value = self.events.get_nowait()
+                            except queue.Empty:
+                                break
+                            if self.event(kind, value, pool) == 'eof':
+                                raise OSError('Native worker stopped; see native-capture.log.')
+                            if kind in ('replay-on', 'replay-off'):
+                                self.store.save_settings({'replay_enabled': self.replay})
+                            if kind in ('recording-saved', 'replay-off') and not self.recording and not self.replay:
+                                idle_since = time.monotonic()
+                        if self.recording or self.replay:
+                            idle_since = None
+                        if self.process and self.process.poll() is not None:
+                            raise OSError('Native worker stopped; see native-capture.log.')
+                        if self.process and idle_since is not None and now - idle_since > 1 and self.requests.empty():
+                            self.finish(pool)
+                            idle_since = None
+                    except Exception as exc:
+                        auto_retry = time.monotonic() + 30
+                        auto_session = False
+                        idle_since = None
+                        self.finish(pool, str(exc))
+            finally:
+                self.finish(pool)

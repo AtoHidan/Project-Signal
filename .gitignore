@@ -99,6 +99,7 @@ Thumbs.db
 # Existing internal research and owner-specific tools remain local.
 /docs/*
 !/docs/NATIVE-MEDIA-PHASE-1.md
+!/docs/NATIVE-MEDIA-PHASE-2.md
 /PROGRESS.md
 /VALIDATION.md
 /LICENSE

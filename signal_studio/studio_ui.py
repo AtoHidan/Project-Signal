@@ -15,7 +15,6 @@ from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QFrame,QVBoxLayo
 
 from .ui import Window as Foundation,Preview,label,button,card,table,populate,duration,Bus
 from .engine import Service
-from .capture import Capture
 from .brand import icon
 
 STYLE='''
@@ -221,7 +220,8 @@ class StudioWindow(Foundation):
         self.bus.done.connect(self.task_done);self.bus.error.connect(self.show_error);self.bus.message.connect(self.set_notice)
         self.busy=False;self.library_ids=[];self.job_ids=[];self.clip_ids=[];self.publish_ids=[]
         self.last_signature=None;self.session_overrides={};self.quitting=False;self.started_service=start_service
-        self.capture=Capture(store,self.bus.message.emit);self.overlay=None;self.hotkeys=None;self.tray=None
+        from .native_capture import capture_backend
+        self.capture=capture_backend(store,self.bus.message.emit);self.overlay=None;self.hotkeys=None;self.tray=None
         self.service.capture=self.capture
         self.discord=None;self.discord_worker=None;self.last_discord=0
         self.indicator=None
@@ -656,9 +656,12 @@ class StudioWindow(Foundation):
         rows=self.store.rows("SELECT * FROM capture_sessions WHERE state IN ('capturing','interrupted')")
         if not rows:self.set_notice('No interrupted capture sessions.');return
         from .capture import recover
+        from .native_capture import recover_native
         def work():
             recovered=[]
-            for row in rows:recovered.append(str(recover(self.store,row['id'])))
+            for row in rows:
+                native=json.loads(row['options']).get('_native_capture')
+                recovered.append(str(recover_native(self.store,row) if native else recover(self.store,row['id'])))
             return 'Recovered '+str(len(recovered))+' recording(s).'
         self.task(work)
 
@@ -779,7 +782,7 @@ class StudioWindow(Foundation):
         self.overlay.game=game;self.overlay.show();self.overlay.raise_();self.overlay.activateWindow()
     def set_notice(self,message):
         self.notice.setText(str(message))
-        if self.tray and str(message).startswith(('Saved ','Recording started','Moment bookmarked')):self.tray.showMessage('SIGNAL',str(message),QSystemTrayIcon.MessageIcon.Information,3000)
+        if self.tray and str(message).startswith(('Saved ','Recording started','Moment bookmarked','Replay enabled','Replay disabled','Replay unavailable','Capture failed')):self.tray.showMessage('SIGNAL',str(message),QSystemTrayIcon.MessageIcon.Information,3000)
 
     def task_done(self,result):
         if self.shutdown_timer is None:super().task_done(result)

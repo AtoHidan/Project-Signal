@@ -5,6 +5,7 @@
 #include <chrono>
 #include <filesystem>
 #include <iostream>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -53,7 +54,7 @@ struct Data {
 
 struct Session {
     Api &api;
-    obs_source_t *screen = nullptr, *audio = nullptr;
+    obs_source_t *screen = nullptr, *audio = nullptr, *mic = nullptr;
     obs_scene_t *scene = nullptr;
     obs_sceneitem_t *item = nullptr;
     obs_encoder_t *video = nullptr, *aac = nullptr;
@@ -83,9 +84,11 @@ struct Session {
         if (replay) api.obs_output_release(replay);
         api.obs_set_output_source(0, nullptr);
         api.obs_set_output_source(1, nullptr);
+        api.obs_set_output_source(2, nullptr);
         if (item) api.obs_sceneitem_remove(item);
         if (screen) api.obs_source_release(screen);
         if (audio) api.obs_source_release(audio);
+        if (mic) api.obs_source_release(mic);
         if (scene) api.obs_scene_release(scene);
         if (video) api.obs_encoder_release(video);
         if (aac) api.obs_encoder_release(aac);
@@ -112,7 +115,8 @@ struct Session {
 };
 
 int wmain(int argc, wchar_t **argv) {
-    if (argc < 3 || argc > 5) {
+    const bool ipc = argc == 10 && std::wstring(argv[4]) == L"--ipc-v1";
+    if (argc < 3 || (argc > 5 && !ipc)) {
         std::cerr << "Usage: signal-native-media.exe OBS_INSTALL NEW_OUTPUT_DIRECTORY [replay_seconds=15] [auto_save_at_seconds=0]\n"
                      "Captures the primary display and default desktop audio. Ctrl+Shift+F8 toggles recording,\n"
                      "F9 toggles replay, F10 saves replay, F11 exits (all with Ctrl+Shift).\n";
@@ -121,8 +125,18 @@ int wmain(int argc, wchar_t **argv) {
     try {
         const fs::path obs = fs::canonical(argv[1]), out = fs::absolute(argv[2]);
         const int seconds = argc > 3 ? std::stoi(argv[3]) : 15;
-        const int auto_save = argc > 4 ? std::stoi(argv[4]) : 0;
-        require(seconds >= 5 && seconds <= 120 && auto_save >= 0 && auto_save <= 120, "Duration out of bounds");
+        const int auto_save = argc > 4 && !ipc ? std::stoi(argv[4]) : 0;
+        const int height = ipc ? std::stoi(argv[5]) : 1080;
+        const int fps = ipc ? std::stoi(argv[6]) : 60;
+        const int bitrate = ipc ? std::stoi(argv[7]) : 16000;
+        const bool desktop_audio = !ipc || std::wstring(argv[8]) == L"1";
+        const bool microphone = ipc && std::wstring(argv[9]) == L"1";
+        require(seconds >= 5 && seconds <= 300 && auto_save >= 0 && auto_save <= 120 &&
+                height >= 480 && height <= 2160 && fps >= 15 && fps <= 60 && bitrate >= 2000 && bitrate <= 80000,
+                "Capture settings out of bounds");
+        auto event = [&](const char *kind, const std::string &value = {}) {
+            if (ipc) std::cout << "SIGNAL1\t" << kind << '\t' << value << std::endl;
+        };
         require(fs::is_directory(obs / "obs-plugins/64bit") && fs::is_regular_file(obs / "bin/64bit/obs.dll"),
                 "Expected a Windows OBS installation root");
         require(fs::create_directory(out), "Output directory must be new");
@@ -149,8 +163,9 @@ int wmain(int argc, wchar_t **argv) {
         api.obs_add_data_path((obs / "data/libobs").u8string().c_str());
         obs_video_info vi{};
         vi.graphics_module = "libobs-d3d11.dll";
-        vi.fps_num = 60; vi.fps_den = 1;
-        vi.base_width = vi.output_width = 1920; vi.base_height = vi.output_height = 1080;
+        vi.fps_num = fps; vi.fps_den = 1;
+        vi.base_height = vi.output_height = height / 2 * 2;
+        vi.base_width = vi.output_width = vi.output_height * 8 / 9 * 2;
         vi.output_format = VIDEO_FORMAT_NV12; vi.colorspace = VIDEO_CS_709; vi.range = VIDEO_RANGE_PARTIAL;
         vi.gpu_conversion = true; vi.scale_type = OBS_SCALE_BICUBIC;
         require(api.obs_reset_video(&vi) == OBS_VIDEO_SUCCESS, "D3D11/NV12 initialization failed");
@@ -178,18 +193,19 @@ int wmain(int argc, wchar_t **argv) {
         display.str("monitor_id", monitor.DeviceID);
         display.integer("method", 2); // OBS Windows Graphics Capture.
         session.screen = api.obs_source_create("monitor_capture", "Display", display.value, nullptr);
-        session.audio = api.obs_source_create("wasapi_output_capture", "Desktop audio", desktop.value, nullptr);
-        require(session.screen && session.audio, "Display or WASAPI source creation failed");
+        if (desktop_audio) session.audio = api.obs_source_create("wasapi_output_capture", "Desktop audio", desktop.value, nullptr);
+        if (microphone) session.mic = api.obs_source_create("wasapi_input_capture", "Microphone", desktop.value, nullptr);
+        require(session.screen && (!desktop_audio || session.audio) && (!microphone || session.mic), "Display or WASAPI source creation failed");
         session.scene = api.obs_scene_create_private("SIGNAL capture");
         require(session.scene, "Scene creation failed");
         auto *item = session.item = api.obs_scene_add(session.scene, session.screen);
         require(item, "Cannot add display to scene");
-        vec2 dimensions{}; dimensions.x = 1920; dimensions.y = 1080;
+        vec2 dimensions{}; dimensions.x = static_cast<float>(vi.output_width); dimensions.y = static_cast<float>(vi.output_height);
         api.obs_sceneitem_set_bounds_type(item, OBS_BOUNDS_SCALE_INNER);
         api.obs_sceneitem_set_bounds_alignment(item, OBS_ALIGN_CENTER);
         api.obs_sceneitem_set_bounds(item, &dimensions);
         video.str("rate_control", "CBR"); video.str("preset", "quality");
-        video.integer("bitrate", 16000); video.integer("keyint_sec", 2);
+        video.integer("bitrate", bitrate); video.integer("keyint_sec", 2);
         audio.integer("bitrate", 192);
         session.video = api.obs_video_encoder_create("h264_texture_amf", "Shared AMF", video.value, nullptr);
         session.aac = api.obs_audio_encoder_create("ffmpeg_aac", "Shared AAC", audio.value, 0, nullptr);
@@ -204,9 +220,11 @@ int wmain(int argc, wchar_t **argv) {
             if (attached) return;
             api.obs_set_output_source(0, api.obs_scene_get_source(session.scene));
             api.obs_set_output_source(1, session.audio);
+            api.obs_set_output_source(2, session.mic);
             attached = true;
         };
         unsigned recording_number = 0;
+        fs::path recording_path;
         auto start_record = [&] {
             attach();
             const auto path = out / ("recording-" + std::to_string(++recording_number) + ".mkv");
@@ -214,6 +232,8 @@ int wmain(int argc, wchar_t **argv) {
             session.record_stop = 999;
             session.record = session.output("ffmpeg_muxer", file, session.record_stop);
             session.start(session.record);
+            recording_path = path;
+            event("recording", path.filename().u8string());
             std::cout << "Recording: " << path.u8string() << std::endl;
         };
         auto replay_started = std::chrono::steady_clock::now();
@@ -225,6 +245,7 @@ int wmain(int argc, wchar_t **argv) {
                 [](void *state, calldata_t *) { *static_cast<std::atomic<bool> *>(state) = true; }, &session.saved);
             session.start(session.replay);
             replay_started = std::chrono::steady_clock::now();
+            event("replay-on");
             std::cout << "Replay enabled (target " << seconds << " s; filling)" << std::endl;
         };
         auto stop_output = [&](obs_output_t *&output, std::atomic<int> &code, const char *label) {
@@ -234,18 +255,21 @@ int wmain(int argc, wchar_t **argv) {
             require(code == OBS_OUTPUT_SUCCESS, "Output finalization failed");
             api.obs_output_release(output);
             output = nullptr;
+            if (&code == &session.record_stop) event("recording-saved", recording_path.filename().u8string());
+            else event("replay-off");
             std::cout << label << "; frames=" << frames << std::endl;
             if (!session.record && !session.replay) {
                 api.obs_set_output_source(0, nullptr);
                 api.obs_set_output_source(1, nullptr);
+                api.obs_set_output_source(2, nullptr);
                 attached = false;
             }
         };
-        if (!auto_save) {
+        if (!auto_save && !ipc) {
             for (int key = 0; key < 4; ++key)
                 require(RegisterHotKey(nullptr, key + 1, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_F8 + key),
                         "Could not register Ctrl+Shift+F8/F9/F10/F11; close other hotkey owners");
-        } else {
+        } else if (auto_save) {
             start_replay();
             start_record();
         }
@@ -255,32 +279,62 @@ int wmain(int argc, wchar_t **argv) {
         auto requested = started;
         bool pending = false, sent = false, stopping = false, tested_toggles = false;
         int requested_frames = 0;
+        std::set<fs::path> previous_replays;
+        std::string input;
+        auto action = [&](unsigned command, bool &save) {
+            if (command == 4) stopping = true;
+            if (stopping) return;
+            if (pending && (command == 1 || command == 2)) {
+                event("notice", "Wait for the replay save before toggling outputs.");
+                return;
+            }
+            if (command == 1) {
+                if (session.record) stop_output(session.record, session.record_stop, "Recording saved");
+                else start_record();
+            }
+            if (command == 2) {
+                if (session.replay) stop_output(session.replay, session.replay_stop, "Replay disabled");
+                else start_replay();
+            }
+            save |= command == 3;
+        };
+        event("ready");
         while (!stopping || pending) {
             const auto now = std::chrono::steady_clock::now();
             bool save = auto_save && !sent && now - started >= std::chrono::seconds(auto_save);
             MSG message{};
             while (PeekMessageW(&message, nullptr, WM_HOTKEY, WM_HOTKEY, PM_REMOVE)) {
-                if (message.wParam == 4) stopping = true;
-                if (stopping) continue;
-                if (pending && (message.wParam == 1 || message.wParam == 2)) {
-                    std::cout << "Wait for the replay save before toggling outputs." << std::endl;
-                    continue;
+                action(static_cast<unsigned>(message.wParam), save);
+            }
+            if (ipc && !stopping) {
+                const HANDLE pipe = GetStdHandle(STD_INPUT_HANDLE);
+                DWORD available = 0;
+                if (!PeekNamedPipe(pipe, nullptr, 0, nullptr, &available, nullptr)) stopping = true;
+                else if (available) {
+                    char chunk[128]; DWORD count = 0;
+                    if (!ReadFile(pipe, chunk, std::min<DWORD>(available, sizeof(chunk)), &count, nullptr)) stopping = true;
+                    else input.append(chunk, count);
+                    size_t newline;
+                    while ((newline = input.find('\n')) != std::string::npos) {
+                        const auto command = input.substr(0, newline);
+                        input.erase(0, newline + 1);
+                        if (command == "record") action(1, save);
+                        else if (command == "buffer") action(2, save);
+                        else if (command == "replay") action(3, save);
+                        else if (command == "quit") action(4, save);
+                        else event("notice", "Unsupported capture command.");
+                    }
+                    require(input.size() < 128, "Capture command too long");
                 }
-                if (message.wParam == 1) {
-                    if (session.record) stop_output(session.record, session.record_stop, "Recording saved");
-                    else start_record();
-                }
-                if (message.wParam == 2) {
-                    if (session.replay) stop_output(session.replay, session.replay_stop, "Replay disabled");
-                    else start_replay();
-                }
-                save |= message.wParam == 3;
             }
             if (save && !pending && !stopping && (!session.replay || now - replay_started < 3s)) {
                 std::cout << "Enable replay and let it fill for at least 3 seconds." << std::endl;
+                event("notice", "Replay unavailable: enable it and wait at least 3 seconds.");
             } else if (save && !pending && !stopping) {
                 session.saved = false;
                 requested = now; requested_frames = session.record ? api.obs_output_get_total_frames(session.record) : 0;
+                previous_replays.clear();
+                if (ipc) for (const auto &entry : fs::directory_iterator(out)) previous_replays.insert(entry.path());
                 calldata_t args{};
                 require(api.proc_handler_call(api.obs_output_get_proc_handler(session.replay), "save", &args), "Replay save procedure unavailable");
                 pending = sent = true;
@@ -289,13 +343,18 @@ int wmain(int argc, wchar_t **argv) {
                 std::cout << "Replay saved; latency_ms=" << std::chrono::duration_cast<std::chrono::milliseconds>(now - requested).count()
                           << " recording_frames_during_save=" << (session.record ? api.obs_output_get_total_frames(session.record) - requested_frames : 0) << std::endl;
                 pending = false;
+                if (ipc) for (const auto &entry : fs::directory_iterator(out)) {
+                    if (!previous_replays.count(entry.path()) && entry.path().extension() == ".mkv" &&
+                        entry.path().filename().u8string().rfind("Replay-", 0) == 0)
+                        event("replay-saved", entry.path().filename().u8string());
+                }
             }
             require(!pending || now - requested < 15s, "Replay save event timed out");
             if (auto_save && sent && !pending && !tested_toggles && now - requested >= 2s) {
                 stop_output(session.replay, session.replay_stop, "Replay disabled");
                 require(api.obs_output_active(session.record), "Recording stopped with replay");
                 start_replay();
-                stop_output(session.record, session.record_stop, "Recording saved");
+            stop_output(session.record, session.record_stop, "Recording saved");
                 require(api.obs_output_active(session.replay), "Replay stopped with recording");
                 tested_toggles = true;
             }
@@ -307,8 +366,10 @@ int wmain(int argc, wchar_t **argv) {
         std::cout << "Frames rendered=" << api.obs_get_total_frames() << " render lag=" << api.obs_get_lagged_frames() << std::endl;
         stop_output(session.record, session.record_stop, "Recording saved");
         stop_output(session.replay, session.replay_stop, "Replay disabled");
+        event("closed");
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';
+        if (ipc) std::cout << "SIGNAL1\terror\t" << error.what() << std::endl;
         return 1;
     }
 }
