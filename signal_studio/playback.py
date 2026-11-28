@@ -40,6 +40,7 @@ class MediaViewer(QWidget):
         controls.addWidget(button('Stop',self.player.stop))
         add_audio_controls(controls,self.audio,self)
         self.clock=label('00:00 / 00:00','muted');controls.addWidget(self.clock);root.addLayout(controls)
+        self.seek.sliderMoved.connect(self.show_position)
         self.player.durationChanged.connect(lambda d:self.seek.setRange(0,d));self.player.positionChanged.connect(self.position)
         self.status=label('Select a completed production to review.','muted',True);root.addWidget(self.status)
         controls=QHBoxLayout();controls.addWidget(button('Open in external player',self.external));controls.addStretch();root.addLayout(controls)
@@ -53,7 +54,10 @@ class MediaViewer(QWidget):
         self.waveform=Waveform(str(path),self.store);self.waveform.marks=list(marks);self.waveform.follow(self.player);self.layout().insertWidget(1,self.waveform)
         self.player.setSource(QUrl.fromLocalFile(str(self.path)));self.status.setText(self.path.name+' · Ready')
     def position(self,value):
-        if not self.seek.isSliderDown():self.seek.setValue(value)
+        if self.seek.isSliderDown():return
+        self.seek.setValue(value)
+        self.show_position(value)
+    def show_position(self,value):
         self.clock.setText(duration(value/1000)+' / '+duration(self.player.duration()/1000))
         if self.waveform:self.waveform.set_position(value)
     def toggle(self):self.player.pause() if self.player.playbackState()==QMediaPlayer.PlaybackState.PlayingState else self.player.play()
