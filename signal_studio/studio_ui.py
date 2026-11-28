@@ -799,7 +799,10 @@ class StudioWindow(Foundation):
         active=[j for j in jobs if j['state'] in {'queued','running','paused'}]
         self.resource_label.setText(('Processing' if self.service.active_job else 'Ready')+f" · {options['mode']}\n{options['threads']} CPU threads\nModels unload after use")
         self.queue_count.setText(f'{len(active)} production job(s)');self.memory.setText(f'{psutil.Process().memory_info().rss/1024**2:.0f} MB app memory')
-        self.capture_status.setText(self.capture.status);self.record_button.setText('Stop recording' if self.capture.recording else 'Record gameplay');self.buffer_button.setText('Disable replay buffer' if self.capture.replay else 'Enable replay buffer')
+        tracker=getattr(self.capture,'tracker',None)
+        identity=tracker.current_identity() if tracker else None
+        suffix=(' · '+identity['name']) if identity and (options['auto_capture'] or options['auto_record']) else ''
+        self.capture_status.setText(self.capture.status+suffix);self.record_button.setText('Stop recording' if self.capture.recording else 'Record gameplay');self.buffer_button.setText('Disable replay buffer' if self.capture.replay else 'Enable replay buffer')
         if self.started_service and self.capture.recording and options['overlay_indicator'] and not (self.overlay and self.overlay.isVisible()):
             if self.indicator is None:
                 self.indicator=QLabel(None,Qt.WindowType.Tool|Qt.WindowType.FramelessWindowHint|Qt.WindowType.WindowStaysOnTopHint|Qt.WindowType.WindowDoesNotAcceptFocus)

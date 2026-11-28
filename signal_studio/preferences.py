@@ -42,6 +42,7 @@ def normalize(values, strict=False):
                   capture_dir='', model_dir='', capture_fps=60, capture_height=1080, capture_bitrate=16000,
                   replay_seconds=120, replay_enabled=False, capture_audio=True, capture_microphone=False,
                   capture_audio_device=-1, capture_mic_device=-1, auto_record=False, auto_process_capture=False,
+                   auto_capture=False, auto_replay=False, strict_game_separation=True,
                   pause_on_game=True, tray_enabled=True, startup=False, overlay_opacity=0.95, overlay_scale=1.0,
                   overlay_position='Top right', overlay_indicator=True, animations=False,
                   hotkey_record='Ctrl+Shift+F9',hotkey_replay='Ctrl+Shift+F10',hotkey_bookmark='Ctrl+Shift+F11',hotkey_overlay='Ctrl+Shift+F8',

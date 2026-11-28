@@ -16,15 +16,11 @@ import subprocess
 import threading
 import time
 
+from .game_recognition import KNOWN_GAMES
+from .game_session import SessionTracker
 from .media import ffmpeg, ingest, probe, run, spawn
 
-GAMES = {'rustclient.exe':'Rust','dayz_x64.exe':'DayZ','arma reforger.exe':'Arma Reforger',
-         'arma3_x64.exe':'Arma 3','theforest.exe':'The Forest','sonsoftheforest.exe':'Sons of the Forest',
-         'cs2.exe':'Counter-Strike 2','valorant-win64-shipping.exe':'Valorant',
-         'fortniteclient-win64-shipping.exe':'Fortnite','gta5.exe':'Grand Theft Auto V',
-         'eldenring.exe':'Elden Ring','wow.exe':'World of Warcraft','destiny2.exe':'Destiny 2',
-         'overwatch.exe':'Overwatch','rocketleague.exe':'Rocket League','r5apex.exe':'Apex Legends',
-         'crossfire.exe':'CrossFire','crossfire_x64.exe':'CrossFire'}
+GAMES = KNOWN_GAMES
 
 
 def active_game(extra=''):
@@ -151,9 +147,11 @@ class Capture:
         self.keep_scratch=False
         self.capture_hwnd=0
         self._prune_offset=0;self._prune_rows=deque()
+        self.tracker=SessionTracker(store)
 
     def start(self):
         if self.worker is not None or self.stopping.is_set():return
+        self.tracker.recover_open()
         self.worker=threading.Thread(target=self.loop,daemon=True,name='signal-capture');self.worker.start()
 
     def request(self, action):
@@ -175,6 +173,8 @@ class Capture:
         if shutil.disk_usage(self.store.root).free<max(1,options['reserve_gb'])*1024**3:
             raise OSError('Not enough healthy free storage to start recording.')
         self.game=active_game(options['game_processes'])
+        identity=self.tracker.current_identity()
+        if identity and identity.get('name'):self.game=identity['name']
         self.folder=self.store.root/'capture'/('session-'+str(time.time_ns()))
         self.folder.mkdir(parents=True)
         self._prune_offset=0;self._prune_rows.clear()
@@ -319,6 +319,7 @@ class Capture:
         rid,_=ingest(self.store,output,stable_seconds=0)
         marks=[{'time':max(0,min(end-0.001,t)-start),'label':'Capture bookmark'} for t in self.bookmarks if start<=t<=end+1]
         self.store.execute('UPDATE recordings SET game=?,manual=? WHERE id=?',(self.game,json.dumps(marks),rid))
+        self.tracker.tag_recording(rid,self.session)
         thumbnail=self.store.root/'thumbs'/f'{rid}.jpg'
         run([ffmpeg(),'-y','-loglevel','error','-i',output,'-frames:v','1','-vf','scale=560:-2','-update','1',thumbnail])
         self.store.execute("UPDATE capture_sessions SET state='saved',ended=?,recording_id=? WHERE id=?",(time.time(),rid,self.session))
@@ -367,7 +368,9 @@ class Capture:
                 self.discard();self.status='Capture ready'
         elif action=='bookmark':
             if not self.buffering:raise ValueError('Start capture before adding a bookmark.')
-            self.bookmarks.append(self.timeline_time())
+            offset=self.timeline_time()
+            self.bookmarks.append(offset)
+            self.tracker.add_bookmark('Capture bookmark',offset)
             self.session_payload['_capture_bookmarks']=self.bookmarks
             self.store.execute('UPDATE capture_sessions SET options=? WHERE id=?',(json.dumps(self.session_payload),self.session))
             self.notify('Moment bookmarked')
@@ -388,12 +391,18 @@ class Capture:
                 options=self.store.settings()
                 if self.buffering:
                     self.options['replay_seconds']=options['replay_seconds']
-                game=active_game(options['game_processes']) if options['auto_record'] else ''
+                auto_enabled=options['auto_record'] or options['auto_capture']
+                if auto_enabled or self.recording:
+                    self.tracker.poll(extra=options['game_processes'])
+                identity=self.tracker.current_identity() if auto_enabled else None
+                want=bool(identity) and (options['auto_record'] or self.tracker.should_auto_capture(options))
                 if self.stopping.is_set():break
-                if game and not self.recording and time.monotonic()-self.last_auto_failure>30:
+                if want and not self.recording and time.monotonic()-self.last_auto_failure>30:
                     self.handle('record');self.auto_session=True
-                elif not game and self.auto_session and self.recording:
+                elif not want and self.auto_session and self.recording:
                     self.handle('record');self.auto_session=False
+                elif want and options['auto_replay'] and not self.replay and not self.buffering:
+                    self.handle('buffer')
                 if self.process:
                     if self.process.poll() is not None:
                         if not self.use_gdi and time.monotonic()-self.started<8:
@@ -413,6 +422,7 @@ class Capture:
             elif self.process:self.discard()
         except Exception as exc:
             self.interrupt(exc)
+        self.tracker.close()
 
     def interrupt(self, exc):
         self.error=str(exc)

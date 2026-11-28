@@ -57,3 +57,29 @@ Validation on RX 6800 XT: Qt explicitly logged H.264 `Selected format d3d11 for 
 Frame callbacks measure delivery to the video sink, not display presentation. In a separate accelerated 16-second run, four seeks, pause/resume and two switches between the gameplay WebM and a retained MP4 produced 926 callbacks and no Qt player error; deliberate switches and pause are included in timing gaps. The native replay delivered 475 callbacks in about 8 s with a 32 ms maximum gap. Fifteen focused tests passed, including scrub coalescing and existing UI/shutdown tests. Real 1440p60, repeated dialog reopen/resource reclamation, audio clarity and perceptual A/V sync remain open. Local probe: `signal_playback_probe.py` under the Kilo scratch directory; nothing from retained media was committed.
 
 Owner check: In the isolated profile, compare the same retained MKV and MP4 in accelerated mode, legacy mode and Windows Media Player. Let a longer clip play for several minutes, then scrub, pause, switch clips, and open and close the Library and Studio viewers repeatedly. Note exact file/time, output audio device, whether capture was active, and whether the symptom recurs in both SIGNAL modes. Include a real 1440p60 clip if available. The next step is to reproduce any remaining failure with device/decoder logs and frame-delivery telemetry before changing runtimes.
+
+## Phase 3: Autonomous game recognition and capture foundation
+
+This phase adds the foundation for autonomous collection across any game. It does not resume AI research, download models, change OBS profiles, or run the deferred benchmark.
+
+### Recognition
+
+`signal_studio/game_recognition.py` reads the foreground window through documented `user32` calls, the owning process executable and its version-resource metadata (`version.dll`), and window class/title/rect. It classifies the foreground against known games, launchers, browsers, desktop/shell processes and streaming software (OBS, TikTok Live Studio, Twitch Studio, Streamlabs, XSplit). An optional, best-effort GPU-engine sample (`hardware.GpuCounters`) can raise confidence for a game-like window. There is no process injection, hook, memory read or anti-cheat interaction. Uncertain foregrounds stay unassigned (`kind='unknown'`, confidence 0.5) and are never promoted to a confident game. Streaming software is context, not a game identity. `GAMES` in `capture.py` is now sourced from this module so there is one known-game list.
+
+### Identity and session persistence
+
+Additive migration adds `game_identities` and `game_sessions` tables and `game_id`/`session_id` columns on `recordings` plus `game_id`/`confidence`/`streaming_context` on `capture_sessions`. Existing IDs, files, jobs, clips and analytics are preserved. `signal_studio/game_session.py` keeps one open session per identity: an 8 s focus-loss grace tolerates alt-tab, menus and loading; a game switch closes the previous session (`switched`) and opens a new one; returning to the same game within grace keeps the same session (restart tolerance); a multi-day gap starts a new session. `recover_open` reconciles sessions left `active` by an interrupted process.
+
+### Automatic capture
+
+Automatic capture is opt-in (`auto_capture`, `auto_replay`) with global defaults and per-game overrides stored on the identity. Only a recognized game with confidence ≥ 0.75 is auto-recorded; unknown or uncertain identities are never recorded automatically, so unrelated desktop activity is not captured. Manual record/replay/bookmark controls are unchanged. The native backend keeps a single worker and an `auto_session` guard to prevent duplicate capture, and saving a replay does not stop an active recording. Ingested recordings are tagged with the active identity and session. The recognized game is shown in the capture status line.
+
+### Strict game separation
+
+`enforce_single_game` blocks automatic production of a recording whose persisted identity is unresolved, and `validate_production` rejects a job that mixes recordings; the export manifest records the single `game`. Legacy recordings with no identity remain unassigned for compatibility and are never guessed. The constraint is enforced in `engine.produce` before rendering and after export.
+
+### Evidence and limitations
+
+- 137 tests pass (24 new across `test_game_recognition.py`, `test_game_session.py`, `test_auto_capture_gating.py`), covering known/unknown identities, focus changes, switching, restart tolerance, multi-day gaps, per-game overrides, separation and import deduplication. The full suite is mocked/synthetic; no real game capture was performed this phase.
+- A real Windows foreground probe classified the active Brave window as a browser and created no session. Five 1 s idle polls used 0.016 s process CPU and +0.36 MB RSS. The offscreen UI smoke rendered 7 pages without error.
+- Limitations: unknown identities are resolved manually (no UI editor yet); GPU activity is optional and best-effort; `auto_replay` enables the replay buffer while a recognized game is active; sustained CPU/RAM during real gameplay and OBS/TikTok Studio coexistence were not measured; stream-exclusion behavior is unchanged.

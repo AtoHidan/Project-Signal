@@ -78,6 +78,32 @@ class Store:
             ''')
             if 'analysis_depth' not in {column[1] for column in db.execute('PRAGMA table_info(learning)')}:
                 db.execute("ALTER TABLE learning ADD COLUMN analysis_depth TEXT NOT NULL DEFAULT 'Standard'")
+            # Autonomous collection: persistent game identities and sessions. Additive
+            # only; existing recordings, jobs, clips and library IDs are preserved.
+            db.executescript('''
+                CREATE TABLE IF NOT EXISTS game_identities(
+                    id INTEGER PRIMARY KEY, key TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
+                    kind TEXT NOT NULL DEFAULT 'unknown', exe TEXT DEFAULT '', product TEXT DEFAULT '',
+                    description TEXT DEFAULT '', confidence REAL DEFAULT 0, resolved INTEGER DEFAULT 0,
+                    auto_capture INTEGER, auto_replay INTEGER,
+                    first_seen REAL NOT NULL, last_seen REAL NOT NULL, sessions INTEGER DEFAULT 0);
+                CREATE TABLE IF NOT EXISTS game_sessions(
+                    id INTEGER PRIMARY KEY, identity_id INTEGER REFERENCES game_identities(id),
+                    game TEXT DEFAULT '', kind TEXT DEFAULT 'unknown', state TEXT NOT NULL,
+                    source TEXT DEFAULT 'auto', started REAL NOT NULL, ended REAL,
+                    confidence REAL DEFAULT 0, streaming_context TEXT DEFAULT '',
+                    capture_session_id INTEGER, recording_ids TEXT DEFAULT '[]',
+                    bookmarks TEXT DEFAULT '[]', options TEXT DEFAULT '{}', created REAL NOT NULL);
+            ''')
+            for table, columns in {
+                'recordings': {'game_id': 'INTEGER', 'session_id': 'INTEGER'},
+                'capture_sessions': {'game_id': 'INTEGER', 'confidence': 'REAL DEFAULT 0',
+                                     'streaming_context': "TEXT DEFAULT ''"},
+            }.items():
+                existing = {row[1] for row in db.execute('PRAGMA table_info('+table+')')}
+                for name, definition in columns.items():
+                    if name not in existing:
+                        db.execute('ALTER TABLE '+table+' ADD COLUMN '+name+' '+definition)
             definition=db.execute("SELECT sql FROM sqlite_master WHERE name='clips'").fetchone()[0]
             if "UNIQUE(recording_id,start,end,style)" in definition:
                 # Preserve IDs and analytics references; old exports remain on disk.

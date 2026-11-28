@@ -10,7 +10,8 @@ import subprocess
 import threading
 import time
 
-from .capture import Capture, active_game
+from .capture import Capture
+from .game_session import SessionTracker
 from .media import ingest, spawn
 
 
@@ -24,9 +25,11 @@ def capture_backend(store, notify):
 
 
 def import_native(store, path):
-    if store.rows('SELECT id FROM recordings WHERE path=?', (str(path.resolve()),)):
-        return
-    ingest(store, path, stable_seconds=0)
+    existing = store.rows('SELECT id FROM recordings WHERE path=?', (str(path.resolve()),))
+    if existing:
+        return existing[0]['id']
+    rid, _ = ingest(store, path, stable_seconds=0)
+    return rid
 
 
 def recover_native(store, row):
@@ -59,6 +62,7 @@ class NativeCapture:
         self.folder = self.session = None
         self.imports = {}
         self.markers = []
+        self.tracker = SessionTracker(store)
 
     @property
     def recording(self):
@@ -73,6 +77,7 @@ class NativeCapture:
             self.requests.put(action)
 
     def start(self):
+        self.tracker.recover_open()
         self.worker = threading.Thread(target=self.loop, name='signal-native-capture', daemon=True)
         self.worker.start()
 
@@ -147,7 +152,9 @@ class NativeCapture:
                 self.status = 'Replay enabled' if self.replay else 'Native capture ready'
             if value not in self.imports:
                 def save():
-                    import_native(self.store, path)
+                    rid = import_native(self.store, path)
+                    if rid is not None:
+                        self.tracker.tag_recording(rid, self.session)
                     if markers:
                         self.store.execute("UPDATE recordings SET manual=? WHERE path=? AND manual='[]'",
                                            (json.dumps(markers), str(path)))
@@ -208,6 +215,7 @@ class NativeCapture:
             self.store.execute('UPDATE capture_sessions SET state=?,error=?,ended=? WHERE id=?',
                                ('interrupted' if error else 'saved', error, time.time(), self.session))
             self.session = None
+        self.tracker.close()
         self.status = 'Native capture needs attention' if error else 'Native capture ready'
         if error:
             self.notify(f'Capture failed: {error}')
@@ -235,12 +243,18 @@ class NativeCapture:
                             settings = self.store.settings()
                             if self.process and shutil.disk_usage(self.folder).free < self.reserve:
                                 raise OSError('Reserved free storage reached.')
-                            if not action and settings['auto_record'] and now >= auto_retry:
-                                game = bool(active_game(settings['game_processes']))
-                                if game and not self.recording:
+                            auto_enabled = settings['auto_record'] or settings['auto_capture']
+                            if auto_enabled or self.recording:
+                                self.tracker.poll(extra=settings['game_processes'])
+                            if not action and auto_enabled and now >= auto_retry:
+                                identity = self.tracker.current_identity()
+                                want = bool(identity) and (settings['auto_record'] or self.tracker.should_auto_capture(settings))
+                                if want and not self.recording:
                                     action, auto_session = 'record', True
-                                elif not game and auto_session and self.recording:
+                                elif not want and auto_session and self.recording:
                                     action, auto_session = 'record', False
+                                elif want and settings['auto_replay'] and self.process and not self.replay:
+                                    action = 'buffer'
                         if action in ('record', 'buffer', 'restore-buffer'):
                             idle_since = None
                             if not self.process:
@@ -256,7 +270,9 @@ class NativeCapture:
                                 self.notify('Replay unavailable: enable the buffer first.')
                         elif action == 'bookmark':
                             if self.recording:
-                                self.markers.append({'time': time.monotonic() - self.manual_since, 'label': 'Capture bookmark'})
+                                offset = time.monotonic() - self.manual_since
+                                self.markers.append({'time': offset, 'label': 'Capture bookmark'})
+                                self.tracker.add_bookmark('Capture bookmark', offset)
                                 self.notify('Moment bookmarked')
                             else:
                                 self.notify('Start recording before bookmarking in native mode.')

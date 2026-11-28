@@ -298,6 +298,8 @@ class Service:
         started = time.monotonic()
         control.gate()
         recording = self.store.rows("SELECT * FROM recordings WHERE id=?", (job["recording_id"],))[0]
+        from .game_session import enforce_single_game
+        enforce_single_game(self.store, recording, options)
         info = json.loads(recording["info"])
         source = Path(recording["path"])
         if not source.is_file() or source.stat().st_size != info["bytes"] or (info.get("mtime_ns") and source.stat().st_mtime_ns != info["mtime_ns"]):
@@ -519,7 +521,7 @@ class Service:
             from .editor_summary import build as editor_summary
             summary=editor_summary(info,candidate,rendered,options,destination,found.get('diagnostics',[]))
             manifest = {"source": str(source), "source_sha256": recording["fingerprint"], "candidate": candidate,
-                        "editor_summary":summary,
+                        "game": recording.get("game", ""), "editor_summary":summary,
                         "style": options["style"], "render": rendered, **copy, "transcript": transcript,
                         "review_required": True, "synthetic": "synthetic" in source.name.lower(),
                         "features":options["features"],"inference_diagnostics":found.get("diagnostics",[])}
@@ -535,6 +537,10 @@ class Service:
             self.store.execute('UPDATE clips SET creative_mode=? WHERE path=?',(creative,str(output)))
             exports.append(str(output))
             self.store.update_job(job["id"], checkpoint=json.dumps({"analysis": True, "exported": index + 1}))
+        if exports:
+            from .game_session import validate_production
+            produced = self.store.rows("SELECT recording_id FROM clips WHERE job_id=?", (job["id"],))
+            validate_production(self.store, recording, produced)
         elapsed = time.monotonic() - started
         metrics = {"wall_seconds": round(elapsed, 2), "source_seconds": info["duration"],
                    "source_seconds_per_wall_second": round(info["duration"] / max(elapsed, 0.01), 2),

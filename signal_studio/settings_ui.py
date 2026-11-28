@@ -32,7 +32,7 @@ def build(window):
     pages[0][1].addRow(label('Premium dark appearance · Inter typography · follows Windows display scaling','muted',True))
     field(0,'tray_enabled','Keep SIGNAL available in the system tray');field(0,'startup','Start SIGNAL with Windows')
     for key,text,bounds in [('capture_fps','Frames per second',(15,60)),('capture_height','Maximum recording height',(480,2160)),('capture_bitrate','Recording bitrate (kb/s)',(2000,80000)),('replay_seconds','Replay duration (seconds)',(10,300))]:field(1,key,text,bounds=bounds)
-    for key,text in [('capture_audio','Record game and system audio'),('capture_microphone','Record microphone'),('auto_record','Record detected games automatically'),('replay_enabled','Keep replay buffer enabled')]:field(1,key,text)
+    for key,text in [('capture_audio','Record game and system audio'),('capture_microphone','Record microphone'),('auto_record','Record detected games automatically'),('auto_capture','Enable automatic capture (recognized games only)'),('auto_replay','Keep replay buffer active for recognized games'),('replay_enabled','Keep replay buffer enabled')]:field(1,key,text)
     field(1,'capture_dir','Recording folder (blank uses SIGNAL storage)')
     for key,title in [('capture_audio_device','System audio device'),('capture_mic_device','Microphone device')]:
         f=QComboBox();f.addItem('Windows default',-1)
@@ -63,6 +63,7 @@ def build(window):
     field(6,'short_duration','Portrait duration',choices=['Custom duration','15–30 seconds','30–60 seconds','60–180 seconds']);field(6,'long_duration','Landscape duration',choices=['AI duration','5–10 minutes','10–20 minutes','20–30 minutes'])
     field(6,'resolution','Output resolution',choices=['Source appropriate','720 × 1280','1080 × 1920']);field(6,'audio_mode','Audio treatment',choices=['Original','Balanced','Custom']);field(6,'audio_gain_db','Custom gain (dB)',bounds=(-12,6))
     field(6,'allow_reorder','Allow justified rearrangement');field(6,'online_assets','Allow optional public-domain audio searches')
+    field(6,'strict_game_separation','One game per produced video (block unresolved identities)')
     permissions=QGroupBox('Advanced creative permissions');permissions.setCheckable(True);permissions.setChecked(False);vl=QVBoxLayout(permissions);vb=QWidget();vf=QFormLayout(vb);vb.setVisible(False);permissions.toggled.connect(vb.setVisible);vl.addWidget(vb)
     for key in FEATURES:
         f=QCheckBox();f.setChecked(values['features'][key]);f.setEnabled(key not in UNAVAILABLE);vf.addRow(key.replace('_',' ').capitalize(),f);w.feature_fields[key]=f
