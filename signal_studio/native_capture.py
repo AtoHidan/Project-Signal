@@ -1,4 +1,4 @@
-"""Supervise the optional OBS worker without moving media through Python."""
+"""Supervise the optional SIGNAL Capture Engine worker without moving media through Python."""
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
@@ -79,7 +79,7 @@ def valid_capture(path, min_seconds=0.0):
 class NativeCapture:
     def __init__(self, store, notify=lambda message: None):
         self.store, self.notify = store, notify
-        self.status = 'Native capture ready'
+        self.status = 'SIGNAL Capture Engine ready'
         self.manual_since = None
         self.replay = False
         self.process = self.worker = None
@@ -155,7 +155,7 @@ class NativeCapture:
         exe = Path(os.environ.get('SIGNAL_NATIVE_MEDIA_EXE', ''))
         obs = Path(os.environ.get('SIGNAL_OBS_ROOT', ''))
         if os.name != 'nt' or not exe.is_absolute() or not exe.is_file() or not obs.is_absolute():
-            raise ValueError('Native capture unavailable: configure the local OBS worker and OBS installation.')
+            raise ValueError('SIGNAL Capture Engine unavailable: configure the local capture worker and OBS installation.')
         if ((settings['capture_audio'] and settings['capture_audio_device'] != -1) or
                 (settings['capture_microphone'] and settings['capture_mic_device'] != -1)):
             raise ValueError('Native capture requires Windows default audio devices. Select defaults or use explicit legacy rollback.')
@@ -215,7 +215,7 @@ class NativeCapture:
             self.pause_started = None
             self.paused_accum = 0.0
             self.record_pending = False
-            self.status = 'Recording gameplay (native OBS)'
+            self.status = 'Recording gameplay (SIGNAL Capture Engine)'
             self.notify('Recording started')
         elif kind in ('recording-saved', 'replay-saved'):
             if not is_capture_file(value):
@@ -229,7 +229,7 @@ class NativeCapture:
                 self.paused = False
                 self.pause_started = None
                 self.paused_accum = 0.0
-                self.status = 'Replay enabled' if self.replay else 'Native capture ready'
+                self.status = 'Replay enabled' if self.replay else 'SIGNAL Capture Engine ready'
             if value not in self.imports:
                 def save():
                     if kind == 'recording-saved' and not valid_capture(path):
@@ -247,7 +247,7 @@ class NativeCapture:
         elif kind in ('replay-on', 'replay-off'):
             self.replay = kind == 'replay-on'
             if not self.recording:
-                self.status = 'Replay enabled (allow time to fill)' if self.replay else 'Native capture ready'
+                self.status = 'Replay enabled (allow time to fill)' if self.replay else 'SIGNAL Capture Engine ready'
             self.notify('Replay enabled' if self.replay else 'Replay disabled')
         elif kind == 'notice':
             self.notify(value)
@@ -265,7 +265,7 @@ class NativeCapture:
                 self.paused_accum += time.monotonic() - self.pause_started
             self.pause_started = None
             self.paused = False
-            self.status = 'Recording gameplay (native OBS)'
+            self.status = 'Recording gameplay (SIGNAL Capture Engine)'
         elif kind == 'error':
             raise OSError(value)
         return kind
@@ -322,7 +322,7 @@ class NativeCapture:
         self.record_pending = False
         self.pause_started = None
         self.paused_accum = 0.0
-        self.status = 'Native capture needs attention' if error else 'Native capture ready'
+        self.status = 'SIGNAL Capture Engine needs attention' if error else 'SIGNAL Capture Engine ready'
         if error:
             self.notify(f'Capture failed: {error}')
 

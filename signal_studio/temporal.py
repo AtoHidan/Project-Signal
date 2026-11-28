@@ -30,7 +30,7 @@ def densify(source, features, candidates, options, control):
     return sorted(dense, key=lambda f: f["time"])
 
 
-OBS_SCHEMA = {"type": "object", "properties": {
+OBSERVATION_SCHEMA = {"type": "object", "properties": {
     "scene": {"type": "string", "enum": ["gameplay", "menu", "desktop", "unknown"]},
     "kind": {"type": "string", "enum": ["action", "conversation", "cinematic", "general"]},
     "summary": {"type": "string"},
@@ -132,7 +132,7 @@ def _observe_window(model, source, candidate, dense, work, control, options, ind
         if saved is not None:
             (Path(work) / f'temporal-{index}-cache.json').write_text(json.dumps({'key': key, 'value': saved}, ensure_ascii=False), encoding='utf-8')
             return saved
-    schema = copy.deepcopy(OBS_SCHEMA)
+    schema = copy.deepcopy(OBSERVATION_SCHEMA)
     schema['properties']['events']['items']['properties']['frame_ids'].update(minItems=1, maxItems=len(times), uniqueItems=True)
     schema['properties']['events']['items']['properties']['frame_ids']['items'].update(minimum=0, maximum=len(times) - 1)
     schema['properties']['subject_points']['items']['properties']['frame_id'].update(minimum=0, maximum=len(times) - 1)
