@@ -1,10 +1,10 @@
 # Task 6.1 — Existing Intelligence Pipeline Source-Code Audit
 
-**Inspected Git revision:** `ea4e2bb` (branch `work/native-media`; `ea4e2bbd65e4c42bb0b906ecdaa8cce7506e317b`).
+**Inspected Git revision:** `90df346` (branch `work/native-media`; `90df3462eb612a9ca6bc787c262a4a1fccb08ba5`) — the commit that adds this audit. The `signal_studio/` source was read at the parent `ea4e2bb` and is byte-identical at `90df346` (the audit commit changes no source files).
 **Scope:** Read-only source audit of the *existing* audiovisual intelligence pipeline. No external research, no alternative design, no inference, no downloads, no production changes.
 **Method:** Direct source reading of `signal_studio/*.py` plus the research scripts under `research/`. Project context cross-checked via native SIGNAL MCP (`signal_get_project_state`, `signal_get_current_task`). This audit does not rely on prior research reports for its claims; every stage below cites actual source.
 
-> Terminology note discovered during the audit: **`EventRep` and `EvidenceTimeline` do not exist as production classes.** A repository-wide search finds no such symbols in `signal_studio/`. The only "evidence timeline" is a *research artifact* (`research/semantic_coverage_v2/evidence_timeline.json`, 45 hand-curated entries produced by `research/semantic_coverage_v2/assemble_timeline.py`). The production pipeline uses plain dictionaries and a SQLite row, not typed EventRep/EvidenceTimeline objects. This distinction is material and is treated as a finding, not an assumption.
+> Terminology note discovered during the audit: **`EventRep` and `EvidenceTimeline` do not exist as production classes.** A repository-wide search finds no such symbols in `signal_studio/`. The only "evidence timeline" is a *research artifact* (`research/semantic_coverage_v2/evidence_timeline.json`, hand-curated entries produced by `research/semantic_coverage_v2/assemble_timeline.py`). The production pipeline uses plain dictionaries and a SQLite row, not typed EventRep/EvidenceTimeline objects. This distinction is material and is treated as a finding, not an assumption.
 
 ---
 
@@ -13,7 +13,7 @@
 | Category | Components | Evidence |
 |----------|-----------|----------|
 | **Production (executed by the app)** | `engine.py` (orchestrator), `media.py` (ingest/probe/ffmpeg), `analysis.py` (audio + visual features + candidate scoring), `transcribe.py` + `speech_cpp.py` (Whisper), `ocr.py` (RapidOCR/WinRT), `temporal.py` (dense sampling + windowed vision observation), `intelligence.py` (local llama.cpp model host + evaluator), `director.py` (narrative selection), `plans.py` (safe edit plan), `render.py`, `creative_quality.py` (rendered-frame review), `store.py` (SQLite) | `engine.Service.produce()` is the single entry that wires all of the above (`engine.py:290-557`). |
-| **Experimental research scripts (not wired into the app)** | `research/semantic_coverage_v2/*`, `research/narrative_intelligence/run_task22.py`, `research/humor_editorial_intelligence/run_task23.py`, `research/hybrid_synthesis/run_task24.py`, `research/model_reassessment/gpt_oss_20b_creative_evaluation/*` | Standalone scripts that read committed JSON (e.g. `run_task22.py:13` loads `evidence_timeline.json`); none are imported by `signal_studio/`. |
+| **Experimental research scripts (not wired into the app)** | `research/semantic_coverage_v2/*`, `research/narrative_intelligence/run_task22.py`, `research/humor_editorial_intelligence/run_task23.py`, `research/hybrid_synthesis/run_task24.py`, `research/model_reassessment/gpt_oss_20b_creative_evaluation/*` | Standalone scripts that read committed JSON (e.g. `run_task22.py` loads `evidence_timeline.json`); none are imported by `signal_studio/`. |
 | **Planned / disconnected / conditional** | `publishing.py` (packaging only; autonomous publishing planned), `learning.py` (reference learning, opt-in, runs only when idle), `director.propose_sequence` intelligent cuts (feature-gated), non-Qwen vision path (`intelligence.observe_frames`) | `engine.py:394-410` gates the writer/narrative behind feature flags and model availability; `engine.py:224-240` runs learning only when no active workload. |
 
 ---
