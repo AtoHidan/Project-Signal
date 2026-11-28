@@ -11,7 +11,7 @@ from PySide6.QtGui import QIcon,QPixmap,QPainter,QColor,QLinearGradient,QPainter
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QFrame,QVBoxLayout,QHBoxLayout,QGridLayout,
     QLabel,QPushButton,QStackedWidget,QListWidget,QListWidgetItem,QAbstractItemView,QComboBox,QLineEdit,
     QTabWidget,QScrollArea,QDialog,QFormLayout,QPlainTextEdit,QCheckBox,QSpinBox,QDoubleSpinBox,QSlider,
-    QFileDialog,QMessageBox,QMenu,QSystemTrayIcon,QProgressBar,QGroupBox,QSplitter)
+    QFileDialog,QMessageBox,QMenu,QSystemTrayIcon,QProgressBar,QGroupBox,QSplitter,QInputDialog)
 
 from .ui import Window as Foundation,Preview,label,button,card,table,populate,duration,Bus
 from .engine import Service
@@ -319,7 +319,7 @@ class StudioWindow(Foundation):
             remove=QAction('Remove selected media…',widget);remove.setShortcut('Delete');remove.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut);remove.triggered.connect(self.delete_media);widget.addAction(remove)
         self.library_tabs.addTab(self.recording_list,'Recordings');self.library_tabs.addTab(self.clip_list,'Creations');layout.addWidget(self.library_tabs,1)
         actions=QHBoxLayout()
-        for text,callback in [('Auto Produce',self.produce_selected),('Auto Edit',self.edit_selected),('Review',self.review_selected),('Locate file',self.locate_media),('Favorite',lambda:self.flag_media('favorite')),('Remove…',self.delete_media)]:actions.addWidget(button(text,callback,text=='Auto Produce'))
+        for text,callback in [('Auto Produce',self.produce_selected),('Auto Edit',self.edit_selected),('Review',self.review_selected),('Locate file',self.locate_media),('Assign game…',self.assign_game),('Favorite',lambda:self.flag_media('favorite')),('Remove…',self.delete_media)]:actions.addWidget(button(text,callback,text=='Auto Produce'))
         layout.addLayout(actions);return page
 
     def studio(self):
@@ -452,11 +452,30 @@ class StudioWindow(Foundation):
             for identity in ids:db.execute('UPDATE '+table+' SET '+flag+'=1-'+flag+' WHERE id=?',(identity,))
         self.last_signature=None;self.refresh()
 
+    def assign_game(self):
+        table,ids=self.media_selection()
+        if table!='recordings' or not ids:
+            self.navigate(1);self.library_tabs.setCurrentIndex(0)
+            self.set_notice('Select one or more recordings to assign a game.');return
+        from .game_recognition import IdentityStore
+        identities=IdentityStore(self.store)
+        names=[row['name'] for row in self.store.rows(
+            'SELECT name FROM game_identities ORDER BY resolved DESC, name COLLATE NOCASE')]
+        name,ok=QInputDialog.getItem(self,'Assign game',
+            f'Game for {len(ids)} recording(s) (type a new name or pick one):',names,0,True)
+        if not ok:return
+        name=name.strip()
+        if not name:self.set_notice('Enter a game name to assign.');return
+        identity=identities.ensure_named(name)
+        identities.assign_recordings(ids,identity)
+        self.last_signature=None;self.refresh()
+        self.set_notice(f'Assigned {identity["name"]} to {len(ids)} recording(s).')
+
     def media_menu(self,widget,position):
         item=widget.itemAt(position)
         if item and not item.isSelected():widget.clearSelection();item.setSelected(True)
         menu=QMenu(self)
-        for name,callback in [('Review / play',self.review_selected),('Favorite / unfavorite',lambda:self.flag_media('favorite')),('Protect / unprotect',lambda:self.flag_media('protected')),('Open file location',self.open_media_folder),('Auto Produce',self.produce_selected),('Auto Edit',self.edit_selected),('Remove…',self.delete_media)]:menu.addAction(name,callback)
+        for name,callback in [('Review / play',self.review_selected),('Favorite / unfavorite',lambda:self.flag_media('favorite')),('Protect / unprotect',lambda:self.flag_media('protected')),('Open file location',self.open_media_folder),('Assign game…',self.assign_game),('Auto Produce',self.produce_selected),('Auto Edit',self.edit_selected),('Remove…',self.delete_media)]:menu.addAction(name,callback)
         menu.addAction('Locate missing file…',self.locate_media)
         menu.addAction("Editor's summary",self.creation_summary)
         menu.exec(widget.mapToGlobal(position))

@@ -237,8 +237,13 @@ class IdentityStore:
         now = time.time()
         existing = self.get(result['key'])
         if existing:
-            self.store.execute('UPDATE game_identities SET last_seen=?, confidence=?, kind=? WHERE id=?',
-                               (now, result.get('confidence', 0.0), result.get('kind', existing['kind']), existing['id']))
+            # A confirmed identity keeps its owner-assigned name, kind and confidence;
+            # recognition only refreshes the last-seen timestamp.
+            if existing.get('resolved'):
+                self.store.execute('UPDATE game_identities SET last_seen=? WHERE id=?', (now, existing['id']))
+            else:
+                self.store.execute('UPDATE game_identities SET last_seen=?, confidence=?, kind=? WHERE id=?',
+                                   (now, result.get('confidence', 0.0), result.get('kind', existing['kind']), existing['id']))
             return self.get_by_id(existing['id'])
         name = result.get('name') or 'Unknown Game'
         kind = result.get('kind') or 'unknown'
@@ -250,6 +255,36 @@ class IdentityStore:
              result.get('signals', {}).get('product', ''), result.get('signals', {}).get('description', ''),
              result.get('confidence', 0.0), resolved, now, now))
         return self.get_by_id(identity_id)
+
+    def find_by_name(self, name):
+        rows = self.store.rows(
+            'SELECT * FROM game_identities WHERE name=? COLLATE NOCASE ORDER BY resolved DESC LIMIT 1', (name,))
+        return rows[0] if rows else None
+
+    def ensure_named(self, name):
+        """Find or create a confirmed game identity from an owner-entered name."""
+        name = (name or '').strip()
+        if not name:
+            raise ValueError('Enter a game name.')
+        existing = self.find_by_name(name)
+        if existing is not None:
+            return existing if existing.get('resolved') else self.resolve(existing['id'], name)
+        key = 'manual:' + hashlib.sha1(name.casefold().encode('utf-8', 'replace')).hexdigest()
+        existing = self.get(key)
+        if existing is not None:
+            return existing
+        now = time.time()
+        identity_id = self.store.execute(
+            'INSERT INTO game_identities(key,name,kind,resolved,confidence,first_seen,last_seen) '
+            "VALUES(?,?, 'game', 1, 1.0, ?, ?)", (key, name[:200], now, now))
+        return self.get_by_id(identity_id)
+
+    def assign_recordings(self, recording_ids, identity):
+        """Assign existing recordings to a confirmed identity without touching media files."""
+        for recording_id in recording_ids:
+            self.store.execute('UPDATE recordings SET game_id=?, game=? WHERE id=?',
+                               (identity['id'], identity['name'], recording_id))
+        return identity
 
     def resolve(self, identity_id, name):
         name = (name or '').strip()
