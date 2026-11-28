@@ -212,6 +212,25 @@ def test_game_closed_finalizes_without_pause(tmp_path, monkeypatch):
         capture.close()
 
 
+def test_elapsed_frozen_when_decision_presets_paused(tmp_path):
+    # Regression: the decision path sets capture.paused before the worker's paused/resumed
+    # events arrive. The active clock must still freeze and resume from the frozen value.
+    store = Store(tmp_path)
+    capture = native_capture.NativeCapture(store)
+    capture.manual_since = time.monotonic() - 10.0
+    capture.paused = True  # decision block pre-sets the flag before the event
+    capture.event('paused', '', None)
+    frozen = capture.elapsed
+    time.sleep(0.3)
+    assert abs(capture.elapsed - frozen) < 0.05
+    capture.paused = False  # decision block resumes before the event
+    capture.event('resumed', '', None)
+    resumed = capture.elapsed
+    assert resumed >= frozen
+    time.sleep(0.3)
+    assert capture.elapsed > resumed
+
+
 def test_duplicate_start_is_deduped(tmp_path, monkeypatch):
     # Regression (df071fb): UI + hotkey both firing Start must not send two record toggles.
     store, capture, proc = _wire(tmp_path, monkeypatch)

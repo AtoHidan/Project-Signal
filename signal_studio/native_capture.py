@@ -254,12 +254,14 @@ class NativeCapture:
         elif kind == 'ready':
             self.caps = {part for part in value.replace('caps=', '').split(',') if part}
         elif kind == 'paused':
-            if not self.paused:
+            # The decision path may already have set self.paused before this event arrives, so
+            # key the active-clock bookkeeping on pause_started, not on the paused flag.
+            if self.pause_started is None:
                 self.pause_started = time.monotonic()
             self.paused = True
             self.status = 'Recording paused (game unfocused)'
         elif kind == 'resumed':
-            if self.paused and self.pause_started is not None:
+            if self.pause_started is not None:
                 self.paused_accum += time.monotonic() - self.pause_started
             self.pause_started = None
             self.paused = False
