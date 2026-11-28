@@ -119,12 +119,14 @@ class Qwen3VLClient(perception.PerceptionClient):
         if self.proc:
             _stop(self.proc, self.log)
 
-    def perceive(self, frames, transcript_text=""):
+    def perceive(self, frames, transcript_text="", frame_times=None):
         import base64
         content = []
         for t, fp in frames:
             content.append({"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(open(fp, "rb").read()).decode()}})
-        content.append({"type": "text", "text": perception.__dict__.get("_CONTRACT", "Analyze frames; output strict JSON with directly_observed/inferences/uncertainties/transcript_alignment.")})
+        times = frame_times if frame_times is not None else [t for t, _ in frames]
+        content.append({"type": "text", "text": (perception.__dict__.get("_CONTRACT", "Analyze frames; output strict JSON with directly_observed/inferences/uncertainties/transcript_alignment.")
+                    + "\nFrames sampled at source timestamps (s): " + ", ".join(f"{x:.2f}" for x in times))})
         res = _post(config.PERC_PORT, [{"role": "user", "content": content}], config.BUDGETS["perception_max_tokens"])
         import re
         m = re.search(r"\{.*\}", res["content"], re.S)
@@ -177,9 +179,9 @@ def main():
                 ids = []
                 cfg = {"model": "Qwen3VL-8B", "interval": [s, e], "focus": focus}
                 for x in parsed.get("directly_observed", []) or []:
-                    ids.append(store.add_evidence(config.SOURCE_MEDIA, s, "visual", "observation", x, "directly supported", "Qwen3VL-8B", cfg, "inspect_media"))
+                    ids.append(store.add_evidence(config.SOURCE_MEDIA, s, "visual", "observation", perception._as_text(x), "directly supported", "Qwen3VL-8B", cfg, "inspect_media"))
                 for x in parsed.get("inferences", []) or []:
-                    ids.append(store.add_evidence(config.SOURCE_MEDIA, s, "visual", "inference", x, "inferred", "Qwen3VL-8B", cfg, "inspect_media"))
+                    ids.append(store.add_evidence(config.SOURCE_MEDIA, s, "visual", "inference", perception._as_text(x), "inferred", "Qwen3VL-8B", cfg, "inspect_media"))
                 return ids
 
             with GptOssClient(out) as model:

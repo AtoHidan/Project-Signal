@@ -46,6 +46,7 @@ BUDGETS = {
     "max_wall_clock_seconds": 1800.0,
     "controller_max_tokens_per_step": 2048,
     "perception_max_tokens": 1536,
+    "perception_batch_frames": 16,          # frames per perception request (fits ctx; deterministic)
     "short_form_cap_s": 180.0,             # renderer engineering limit (not creative)
 }
 
@@ -54,6 +55,7 @@ SAFETY = dict(_poc["resource_safety"])
 
 # ---- output isolation ----
 EXPORT_DIR = ART / "_export"           # autonomous outputs
+CACHE_DIR = ART / "_cache"             # persistent perception cache (cross-attempt reuse)
 DIAGNOSTIC_SUFFIX = "__ENGINEERING_DIAGNOSTIC__"  # fallback isolation (req 2)
 
 # ---- ports (sequential; never simultaneous) ----

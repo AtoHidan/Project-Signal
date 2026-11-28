@@ -1,4 +1,5 @@
 _export/
+_cache/
 __pycache__/
 *.sqlite
 *.log

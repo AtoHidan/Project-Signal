@@ -34,6 +34,51 @@ def build_evidence_text(store, limit=400):
     return "\n".join(lines)
 
 
+def _est_tokens(text):
+    # conservative estimator ( Aristotle assessment: ~3.5 chars/token )
+    return len(text) / 3.5
+
+
+def evidence_token_budget(budget):
+    """Deterministic evidence budget derived from declared runtime + caps.
+    Does NOT change the controller/runtime; only bounds prompt assembly."""
+    ctx = config.CONTROLLER_RUNTIME["ctx"]
+    maxc = budget["controller_max_tokens_per_step"]
+    overhead = 400  # system + tools + safety margin
+    return max(512, ctx - overhead - maxc)
+
+
+def _bound_text(text, token_budget):
+    """Deterministic UNIFORM-COVERAGE truncation to fit token_budget. Selects
+    evenly spaced lines across the whole timeline (first + last always kept) so
+    the controller sees evidence spanning the ENTIRE footage despite the ctx
+    limit. Full evidence is never deleted (store intact)."""
+    lines = text.split("\n") if text else []
+    total = len(lines)
+    if total == 0:
+        return "", {"truncated": False, "rows_used": 0, "rows_total": 0,
+                    "token_budget": token_budget, "chars": 0, "est_tokens": 0.0}
+    est = [_est_tokens(l) + 1 for l in lines]
+    avg = sum(est) / total
+    k = max(1, int(token_budget // avg)) if avg > 0 else total
+    k = min(k, total)
+    if k >= total:
+        out, used, truncated, rows_used = text, sum(est), False, total
+    else:
+        idx = sorted({round(i * (total - 1) / (k - 1)) for i in range(k)}) if k > 1 else [0]
+        kept = [lines[i] for i in idx]
+        out = "\n".join(kept)
+        used = sum(est[i] for i in idx)
+        truncated, rows_used = True, len(idx)
+    return out, {"truncated": truncated, "rows_used": rows_used, "rows_total": total,
+                 "token_budget": token_budget, "chars": len(out), "est_tokens": round(used, 1)}
+
+
+def build_evidence_text_bounded(store, token_budget, limit=400):
+    text = build_evidence_text(store, limit=limit)
+    return _bound_text(text, token_budget)
+
+
 def parse_action(content):
     """Return (action_dict, error). Strict; no retry."""
     m = ACTION_RE.search(content or "")
@@ -79,6 +124,13 @@ def run_investigation(model, store, logger, evidence_text, inspect_fn, source, i
     a limitation (not fabricated)."""
     budget = budget or config.BUDGETS
     max_steps = max_steps or budget["max_investigation_steps"]
+    tb = evidence_token_budget(budget)
+    if evidence_text is None:
+        evidence_text, em = build_evidence_text_bounded(store, tb)
+    else:
+        evidence_text, em = _bound_text(evidence_text, tb)
+    if logger:
+        logger.log("evidence_bounded", actor="engineering", stage="investigation", **em)
     msgs = [{"role": "system", "content": "You investigate gameplay evidence to resolve uncertainty. You never invent details."},
             {"role": "user", "content": f"{INVESTIGATION_TOOLS}\n\nEVIDENCE:\n{evidence_text}"}]
     inspections = 0
@@ -157,6 +209,13 @@ def run_creative(model, store, logger, evidence_text, objective=None, output_con
     """Single-turn creative plan. First attempt preserved in full; NO retry."""
     objective = objective or CREATIVE_OBJECTIVE
     output_contract = output_contract or OUTPUT_CONTRACT
+    tb = evidence_token_budget(config.BUDGETS)
+    if evidence_text is None:
+        evidence_text, em = build_evidence_text_bounded(store, tb)
+    else:
+        evidence_text, em = _bound_text(evidence_text, tb)
+    if logger:
+        logger.log("evidence_bounded", actor="engineering", stage="creative", **em)
     msgs = [{"role": "system", "content": "You are a creative-reasoning analyst. You reason ONLY over provided grounded evidence."},
             {"role": "user", "content": f"{objective}\n\n{output_contract}\n\nEVIDENCE:\n{evidence_text}"}]
     res = model.chat(msgs, config.BUDGETS["controller_max_tokens_per_step"])
