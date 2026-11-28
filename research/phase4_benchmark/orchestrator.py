@@ -141,13 +141,23 @@ def run_investigation(model, store, logger, evidence_text, inspect_fn, source, i
         steps += 1
         res = model.chat(msgs, budget["controller_max_tokens_per_step"])
         content = res.get("content", "")
+        reasoning = res.get("reasoning_content", "")
         action, err = parse_action(content)
         if action is None:
             invalid = err
-            store.log_first_attempt(steps, "investigation", content, 0, err)
+            # Channel diagnosis: an empty FINAL channel with private reasoning is
+            # NOT a valid action. Reasoning is never parsed as the final action.
+            channel = ("empty_final_with_reasoning" if (not content and reasoning)
+                       else "empty_final" if not content else "non_json_final")
+            store.log_first_attempt(steps, "investigation", content, 0, err,
+                                    reasoning_content=reasoning,
+                                    finish_reason=res.get("finish_reason"),
+                                    usage=res.get("usage"))
             if logger:
                 logger.log("investigation_invalid", actor="model", step=steps, error=err,
-                           note="recorded; no silent retry")
+                           channel=channel, finish_reason=res.get("finish_reason"),
+                           reasoning_chars=len(reasoning or ""),
+                           note="recorded; no silent retry; reasoning not treated as action")
             break
         act = action["action"]
         if act in ("done", "final"):
@@ -202,7 +212,8 @@ OUTPUT_CONTRACT = """Output STRICT JSON only:
  "zoom":<1-1.12>,"focus_x":<0.15-0.85>,"reason":"<rationale>",
  "audio_intent":"<music/sfx intent>","effects":["transition","visual","sfx"],
  "model_evidence":{"concepts":["..."]}}
-Rules: spans must be in source chronological order; speed>1 is not allowed; only include fields you use."""
+Rules: spans must be in source chronological order; speed>1 is not allowed; only include fields you use.
+FREEZE REPRESENTATION: a freeze is a held-frame EFFECT, not a zero-length span. Every span MUST have a valid source range with end >= start + 0.1 (seconds). To hold on a single moment, give that span a minimal valid source range around the moment (start=moment, end=moment+0.1) and set "freeze" to the desired hold length in seconds (0-2). NEVER set start==end; a zero-length span is invalid and will not be rendered."""
 
 
 def run_creative(model, store, logger, evidence_text, objective=None, output_contract=None):
@@ -220,6 +231,7 @@ def run_creative(model, store, logger, evidence_text, objective=None, output_con
             {"role": "user", "content": f"{objective}\n\n{output_contract}\n\nEVIDENCE:\n{evidence_text}"}]
     res = model.chat(msgs, config.BUDGETS["controller_max_tokens_per_step"])
     raw = res.get("content", "")
+    reasoning = res.get("reasoning_content", "")
     parsed, err = parse_action(raw) if raw.strip().startswith("{") else (None, "not a JSON object")
     if parsed is None:
         # try direct JSON parse of full content
@@ -228,8 +240,12 @@ def run_creative(model, store, logger, evidence_text, objective=None, output_con
             err = None
         except Exception:
             parsed = None
-    store.log_first_attempt(1, "creative", raw, 1 if parsed is not None else 0, err)
+    store.log_first_attempt(1, "creative", raw, 1 if parsed is not None else 0, err,
+                            reasoning_content=reasoning,
+                            finish_reason=res.get("finish_reason"),
+                            usage=res.get("usage"))
     if logger:
         logger.log("creative_first_attempt", actor="model", parsed_ok=parsed is not None,
-                   error=err, chars=len(raw))
+                   error=err, chars=len(raw), finish_reason=res.get("finish_reason"),
+                   reasoning_chars=len(reasoning or ""))
     return parsed, (parsed is not None), raw

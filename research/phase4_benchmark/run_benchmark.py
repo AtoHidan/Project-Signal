@@ -153,18 +153,26 @@ def main():
     if "--execute" not in sys.argv:
         print("GATED: full creative benchmark requires --execute AND research-director approval + Aristotle sign-off.")
         return
+    from . import safety
     out = config.export_dir("run")
     store = Store(out / "store.sqlite")
-    logger = Logger(out / "decisions.jsonl")
-    sampler = ResourceSampler(); sampler.start()
+    logger = Logger(out / "decisions.jsonl", echo=True)
+    sampler = ResourceSampler(gpu_total_bytes=config.SAFETY.get("gpu_total_bytes"))
+    sampler.start()
+    active = {"proc": None}
+    safety_ctrl = safety.SafetyController(config.SAFETY, abort_proc=lambda: active["proc"],
+                                          logger=logger, interval=2.0)
     control = _Control(); control.destination = str(out)
     try:
+        safety_ctrl.start()  # startup headroom gate (never relaxed)
         from signal_studio.media import probe
         info = probe(config.SOURCE_MEDIA)
         store.set_meta("source_info", json.dumps({k: info[k] for k in ("duration", "width", "height", "fps", "codec")}))
         logger.log("setup", actor="engineering", source=config.SOURCE_MEDIA, info={k: info[k] for k in ("duration", "width", "height", "fps")})
 
+        safety.set_phase("perception")
         with Qwen3VLClient(out) as perc:
+            active["proc"] = perc.proc
             n = perception.perception_pass(config.SOURCE_MEDIA, info, store, logger, perc,
                                            out_dir=out / "perception")
             logger.log("perception_pass", actor="model", rows=n)
@@ -177,39 +185,50 @@ def main():
                                                            out / "inspect_frames")
                 parsed = perc.perceive(frames, "")
                 ids = []
-                cfg = {"model": "Qwen3VL-8B", "interval": [s, e], "focus": focus}
+                cfg = {"model": "Qwen3-VL-8B", "interval": [s, e], "focus": focus}
                 for x in parsed.get("directly_observed", []) or []:
-                    ids.append(store.add_evidence(config.SOURCE_MEDIA, s, "visual", "observation", perception._as_text(x), "directly supported", "Qwen3VL-8B", cfg, "inspect_media"))
+                    ids.append(store.add_evidence(config.SOURCE_MEDIA, s, "visual", "observation", perception._as_text(x), "directly supported", "Qwen3-VL-8B", cfg, "inspect_media"))
                 for x in parsed.get("inferences", []) or []:
-                    ids.append(store.add_evidence(config.SOURCE_MEDIA, s, "visual", "inference", perception._as_text(x), "inferred", "Qwen3VL-8B", cfg, "inspect_media"))
+                    ids.append(store.add_evidence(config.SOURCE_MEDIA, s, "visual", "inference", perception._as_text(x), "inferred", "Qwen3-VL-8B", cfg, "inspect_media"))
                 return ids
 
+            safety.set_phase("investigation")
             with GptOssClient(out) as model:
+                active["proc"] = model.proc
                 inv = orchestrator.run_investigation(model, store, logger,
                                                      orchestrator.build_evidence_text(store),
                                                      real_inspect, config.SOURCE_MEDIA, info)
                 logger.log("investigation", actor="model", **inv)
+                safety.set_phase("creative")
                 model_json, ok, raw = orchestrator.run_creative(model, store, logger,
                                                                 orchestrator.build_evidence_text(store))
+                active["proc"] = None
         candidate = options = None
         auto = {"ok": False, "rendered": None, "reason": "no model plan"}
         model_spans = []
         if ok and model_json:
-            candidate, options, tok, conflicts = translator.translate(model_json, 0.0, info["duration"], store, logger)
+            candidate, options, t_ok, conflicts = translator.translate(model_json, 0.0, info["duration"], store, logger)
             model_spans = (candidate or {}).get("plan", {}).get("spans", []) if candidate else []
-            if tok:
+            if t_ok:
+                safety.set_phase("render")
                 auto = render_wrapper.autonomous_render(config.SOURCE_MEDIA, info, candidate, [], options,
                                                         out, control, store, logger)
             else:
                 store.log_first_attempt(1, "autonomous_render", raw, 0, "translation failed; preserved")
+        safety.set_phase("evaluate")
         rendered = auto.get("rendered")
         axes = evaluate.score_axes(store, {"model_spans": model_spans}, rendered, auto, baseline_available=False)
         report = {"axes": axes, "autonomous": auto, "conflicts": store.conflicts(),
                   "go_finer": store.go_finer(), "first_attempts": store.first_attempts(),
-                  "resources": {"peak_vram": sampler.peak_vram, "peak_ram_used": sampler.peak_ram_used}}
+                  "resources": {"peak_vram": sampler.peak_vram, "peak_ram_used": sampler.peak_ram_used,
+                                "peak_process_rss": sampler.peak_process_rss,
+                                "peak_shared_vram": sampler.peak_shared_vram,
+                                "min_vram_free": sampler.min_vram_free},
+                  "safety": {"aborted": safety_ctrl.aborted, "violations": safety_ctrl.violations}}
         (out / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
         print(json.dumps({"autonomous_ok": auto["ok"], "axes": {k: v["score"] for k, v in axes.items()}}, indent=2))
     finally:
+        safety_ctrl.stop()
         sampler.stop = True; sampler.join(timeout=5)
         store.close()
 

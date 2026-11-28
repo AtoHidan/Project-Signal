@@ -16,12 +16,21 @@ except Exception:
     psutil = None
 
 
+_ECHO_DEFAULT = {
+    "setup", "perception_start", "perception_batch", "perception_done", "perception_cache_reused",
+    "investigation_done", "investigation_invalid", "go_finer", "creative_first_attempt",
+    "render_success", "render_failure", "schema_conflict", "safety_violation", "safety_abort",
+}
+
+
 class Logger:
-    def __init__(self, path):
+    def __init__(self, path, echo=False, echo_events=None):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
         self.t0 = time.time()
+        self.echo = echo
+        self.echo_events = echo_events or _ECHO_DEFAULT
 
     def log(self, event, actor="engineering", **fields):
         rec = {"t": round(time.time() - self.t0, 3), "event": event, "actor": actor}
@@ -29,6 +38,18 @@ class Logger:
         with self._lock:
             with open(self.path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        if self.echo and event in self.echo_events:
+            try:
+                print(self._fmt(rec), flush=True)
+            except Exception:
+                pass
+
+    @staticmethod
+    def _fmt(rec):
+        keys = ("phase", "batch", "done_batches", "total_batches", "rows", "frames", "step",
+                "parsed_ok", "finish_reason", "reason", "error", "reasons", "interval", "note")
+        bits = [f"{k}={rec[k]}" for k in keys if k in rec and rec[k] not in (None, "")]
+        return f"[{rec.get('t', 0):>7}] {rec['event']:<22} " + " ".join(bits)
 
     def stage(self, name):
         self.log("stage_start", stage=name)
@@ -49,23 +70,36 @@ class _Stage:
 
 
 class ResourceSampler(threading.Thread):
-    """Samples RAM/VRAM during the run; aborts are enforced by the caller."""
+    """Phase-aware telemetry sampler. Distinguishes system RAM, commit, dedicated
+    VRAM, shared GPU memory and process RSS. Aborts are enforced by the
+    SafetyController, not here."""
 
-    def __init__(self):
+    def __init__(self, gpu_total_bytes=None):
         super().__init__(daemon=True)
+        self.gpu_total_bytes = gpu_total_bytes
         self.stop = False
-        self.peak_vram = 0
-        self.peak_ram_used = 0
+        self.peak_vram = 0          # dedicated VRAM used (bytes) [back-compat]
+        self.peak_ram_used = 0      # system RAM used (bytes) [back-compat]
+        self.peak_process_rss = 0
+        self.peak_shared_vram = 0
+        self.min_vram_free = None
         self.samples = []
 
     def run(self):
+        from . import safety
         while not self.stop:
-            ram = psutil.virtual_memory().used if psutil else 0
-            vram = _gpu_dedicated_bytes()
-            if vram is not None:
-                self.peak_vram = max(self.peak_vram, vram)
-            self.peak_ram_used = max(self.peak_ram_used, ram)
-            self.samples.append({"t": time.time(), "ram_used": ram, "vram": vram})
+            t = safety.snapshot(self.gpu_total_bytes)
+            self.peak_ram_used = max(self.peak_ram_used, t["ram_used_bytes"] or 0)
+            if t["vram_dedicated_used_bytes"] is not None:
+                self.peak_vram = max(self.peak_vram, t["vram_dedicated_used_bytes"])
+            if t["vram_shared_used_bytes"] is not None:
+                self.peak_shared_vram = max(self.peak_shared_vram, t["vram_shared_used_bytes"])
+            if t["process_rss_bytes"] is not None:
+                self.peak_process_rss = max(self.peak_process_rss, t["process_rss_bytes"])
+            if t["vram_free_bytes"] is not None:
+                self.min_vram_free = (t["vram_free_bytes"] if self.min_vram_free is None
+                                      else min(self.min_vram_free, t["vram_free_bytes"]))
+            self.samples.append(t)
             time.sleep(2.0)
 
 

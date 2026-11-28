@@ -95,6 +95,22 @@ def translate(model_json, candidate_start, candidate_end, store=None, logger=Non
                 conflict(f"spans[{i}].{k}", v, None, "unknown span field dropped")
         spans.append(clean)
 
+    # Explicit freeze representation: a freeze is a held-frame EFFECT on a span
+    # with a VALID source range (end >= start + 0.1). A zero-length "freeze at a
+    # point" span is legitimate creative intent but cannot be rendered without
+    # silently expanding the source range or inventing an effect duration, so it
+    # is preserved as a failure (never auto-corrected). Production validate is
+    # not weakened.
+    for i, s in enumerate(spans):
+        fz = _num(s.get("freeze"), 0.0)
+        a = _num(s.get("start"), None)
+        b = _num(s.get("end"), None)
+        if fz > 0 and a is not None and b is not None and b <= a + 0.1 - 1e-9:
+            conflict(f"spans[{i}]", {"start": a, "end": b, "freeze": fz}, None,
+                     "freeze span requires a valid source range (end>=start+0.1); "
+                     "source range NOT expanded and effect duration NOT invented", stage="translate")
+            return None, None, False, conflicts
+
     kind = model_json.get("kind", "general")
     if kind not in _KINDS:
         conflict("kind", kind, "general", "invalid kind; not silently changed")

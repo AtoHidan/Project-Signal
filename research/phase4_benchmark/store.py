@@ -40,6 +40,9 @@ CREATE TABLE IF NOT EXISTS first_attempts (
     raw_output TEXT,
     parsed_ok INTEGER,
     validation_error TEXT,
+    reasoning_content TEXT,
+    finish_reason TEXT,
+    usage TEXT,
     created_utc TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS go_finer (
@@ -142,11 +145,14 @@ class Store:
             (step, field, json.dumps(model_value), json.dumps(schema_forced_value), reason, stage, _now()))
         self.conn.commit()
 
-    def log_first_attempt(self, step, stage, raw_output, parsed_ok, validation_error):
+    def log_first_attempt(self, step, stage, raw_output, parsed_ok, validation_error,
+                      reasoning_content=None, finish_reason=None, usage=None):
         self.conn.execute(
-            "INSERT INTO first_attempts(step,stage,raw_output,parsed_ok,validation_error,created_utc)"
-            " VALUES(?,?,?,?,?,?)",
-            (step, stage, raw_output, 1 if parsed_ok else 0, validation_error, _now()))
+            "INSERT INTO first_attempts(step,stage,raw_output,parsed_ok,validation_error,"
+            "reasoning_content,finish_reason,usage,created_utc) VALUES(?,?,?,?,?,?,?,?,?)",
+            (step, stage, raw_output, 1 if parsed_ok else 0, validation_error,
+             reasoning_content, finish_reason,
+             json.dumps(usage) if usage is not None else None, _now()))
         self.conn.commit()
 
     def log_go_finer(self, step, interval_start, interval_end, focus, reason):
