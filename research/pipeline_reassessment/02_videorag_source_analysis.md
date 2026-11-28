@@ -82,9 +82,9 @@ graph TD
 **Query (`videorag_query`, `_op.py:580-744`). Three parallel retrieval paths:**
 1. **Naive text RAG** — `chunks_vdb.query(query, top_k)` over text-embedding-3-small chunk vectors; truncated to `naive_max_token_for_text_unit=12000`.
 2. **Entity/KG path** — rewrite query (`_refine_entity_retrieval_query`) → `entities_vdb.query` → for each entity, 1-hop neighbours + `node_degree` ranking → `_find_most_related_segments_from_entities` maps chunks→`video_segment_id`s (`_op.py:487-545`).
-3. **Visual path** — rewrite query (`_refine_visual_retrieval_query`) → **ImageBind TEXT** embedding queried against **ImageBind VISION** segment embeddings (`vdb_nanovectordb.py:128-142`, `better_than_threshold=-1` i.e. always returns top_k=4).
+3. **Visual path** — rewrite query (`_refine_visual_retrieval_query`) → **ImageBind TEXT** embedding queried against **ImageBind VISION** segment embeddings (`vdb_nanovectordb.py:128-142`, `better_than_threshold=-1` i.e. always returns top_k = `segment_retrieval_top_k`, default **4**).
 
-Then: union of entity+visual segments → **LLM yes/no filter** per rough caption (`filtering_segment` prompt, `_op.py:302-320`); if none remain, all retrieved segments are kept (`_op.py:694-696`) → **fine re-caption** with MiniCPM-V at **15 frames** + extracted keywords (`retrieved_segment_caption`, `caption.py:56-88`) → build a CSV table (`video_name,start,end,content`) + chunk context → inject into `videorag_response` system prompt → `best_model_func` produces the answer.
+Then: union of entity+visual segments → **LLM yes/no filter** per rough caption (`filtering_segment` prompt via `cheap_model_func`, `_op.py:302-320,666-697`); if none remain, all retrieved segments are kept (`_op.py:694-696`) → **fine re-caption** with MiniCPM-V at **15 frames** + extracted keywords (`retrieved_segment_caption`, `caption.py:56-88`) → build a CSV table (`video_name,start,end,content`) + chunk context → inject into `videorag_response` system prompt → `best_model_func` produces the answer.
 
 ---
 
