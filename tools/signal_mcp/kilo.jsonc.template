@@ -2,7 +2,7 @@
   "mcp": {
     "signal-mcp": {
       "type": "local",
-      "command": ["python", "tools/signal_mcp/server.py"],
+      "command": ["tools/signal_mcp/.venv/Scripts/python.exe", "tools/signal_mcp/server.py"],
       "enabled": true,
       "timeout": 10000
     }
