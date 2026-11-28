@@ -1,0 +1,43 @@
+﻿{
+  "configurations": {
+    "A_maximum_gpu_residency": {
+      "description": "Maximum GPU residency while maintaining safety headroom",
+      "command": "llama-server -m gpt-oss-20b-MXFP4.gguf --ctx-size 8192 --jinja -fa -b 2048 -ub 512 -ngl 99 -ctk q8_0 -ctv q8_0",
+      "estimated_vram_gb": 14.9,
+      "estimated_ram_gb": 1.5,
+      "context_capacity": 8192,
+      "safety_margin_vram_gb": 1.1,
+      "safety_margin_ram_gb": 21.0,
+      "limitations": "VRAM usage (14.9 GB) exceeds 2 GB safety headroom (13.2 GB usable). Tight margin. At 32K context, VRAM reaches 15.5 GB (0.5 GB headroom).",
+      "performance_bottlenecks": "Full GPU residency, no CPU offloading. Speed depends on Vulkan compute throughput.",
+      "required_validation": "Load model and measure actual VRAM/RAM usage at 4K, 8K, 12K, 16K context. Verify no OOM or device lost."
+    },
+    "B_selective_cpu_expert_offloading": {
+      "description": "Selective CPU expert offloading while retaining attention on GPU",
+      "command": "llama-server -m gpt-oss-20b-MXFP4.gguf --ctx-size 8192 --jinja -fa -b 2048 -ub 512 -ngl 99 --n-cpu-moe 8 -ctk q8_0 -ctv q8_0",
+      "estimated_vram_gb": 12.0,
+      "estimated_ram_gb": 4.0,
+      "context_capacity": 8192,
+      "safety_margin_vram_gb": 1.2,
+      "safety_margin_ram_gb": 18.5,
+      "limitations": "MoE expert offloading reduces speed. 8 CPU-resident expert layers. MoE cache may help.",
+      "performance_bottlenecks": "CPU-GPU transfer for expert weights. DDR4-3600 bandwidth. Estimated ~38 t/s (from community benchmarks).",
+      "required_validation": "Measure actual speed and memory with --n-cpu-moe 8. Test MoE cache effectiveness."
+    },
+    "C_conservative_hybrid": {
+      "description": "Conservative hybrid GPU/CPU placement as fallback",
+      "command": "llama-server -m gpt-oss-20b-MXFP4.gguf --ctx-size 4096 --jinja -fa -b 1024 -ub 256 -ngl 99 --n-cpu-moe 16 -ctk q4_0 -ctv q4_0",
+      "estimated_vram_gb": 10.0,
+      "estimated_ram_gb": 6.0,
+      "context_capacity": 4096,
+      "safety_margin_vram_gb": 3.2,
+      "safety_margin_ram_gb": 16.5,
+      "limitations": "Reduced context (4K). More CPU offloading. Lower KV cache precision.",
+      "performance_bottlenecks": "More CPU-bound. Slower generation. Reduced context window.",
+      "required_validation": "Measure actual performance. Compare quality with Q4 KV cache."
+    }
+  },
+  "preferred_initial": "B",
+  "conservative_fallback": "C",
+  "rationale": "Configuration B provides the best balance of safety headroom and performance. It keeps VRAM within safety limits (12.0 GB < 13.2 GB usable) while maintaining 8K context. Configuration A exceeds safety headroom. Configuration C is too conservative for the target use case."
+}
