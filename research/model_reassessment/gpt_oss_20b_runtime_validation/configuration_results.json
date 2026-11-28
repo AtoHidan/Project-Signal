@@ -1,0 +1,7 @@
+{
+  "status": "BLOCKED",
+  "reason": "Downloaded file checksum mismatch. File size 15,446,447,424 bytes (expected 12,109,566,624). SHA-256 2D9DD3E837ED904AA6519760834DDF93A4220654B79EE25FBCB64D8F387C2963 (expected 27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901). Corrupted file deleted. No model loaded.",
+  "configurations_tested": [],
+  "preferred": null,
+  "fallback": null
+}

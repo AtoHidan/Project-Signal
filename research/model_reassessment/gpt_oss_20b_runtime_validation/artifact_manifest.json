@@ -1,0 +1,22 @@
+﻿{
+  "artifact": {
+    "repository": "https://huggingface.co/ggml-org/gpt-oss-20b-GGUF",
+    "filename": "gpt-oss-20b-MXFP4.gguf",
+    "expected_size_bytes": 12109566624,
+    "expected_sha256": "27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901",
+    "downloaded_size_bytes": 15446447424,
+    "downloaded_sha256": "2D9DD3E837ED904AA6519760834DDF93A4220654B79EE25FBCB64D8F387C2963",
+    "checksum_match": false,
+    "size_match": false,
+    "status": "CORRUPTED - deleted",
+    "license": "Apache 2.0",
+    "provenance": "ggml-org/gpt-oss-20b-GGUF (auto-converted from openai/gpt-oss-20b)"
+  },
+  "cleanup": {
+    "qwen3vl_4b_removed_from_active": true,
+    "qwen3vl_4b_removed_from_backup": true,
+    "duplicate_weights_removed_from_backup": true,
+    "files_removed": 10,
+    "bytes_reclaimed_approx": 10800000000
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "status": "BLOCKED",
+  "preferred": null,
+  "fallback": null,
+  "reason": "Checksum mismatch prevented runtime validation."
+}
