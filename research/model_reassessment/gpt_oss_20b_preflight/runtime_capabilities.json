@@ -1,0 +1,37 @@
+﻿{
+  "runtime": {
+    "name": "llama-server",
+    "path": "SIGNAL V0.3 BACKUP/appdata/SIGNAL/models/llama-vulkan/llama-server.exe",
+    "version": "1.1.0-dev",
+    "build": 12777,
+    "commit": "caea914e9",
+    "compiler": "Clang 22.1.8",
+    "platform": "Windows x86_64",
+    "backend": "Vulkan"
+  },
+  "gpu": {
+    "name": "AMD Radeon RX 6800 XT",
+    "dedicated_vram_mb": 16368,
+    "dedicated_vram_gb": 15.98,
+    "free_vram_mb": 15569,
+    "free_vram_gb": 15.20
+  },
+  "supported_architectures": ["gpt-oss", "command-r", "deepseek", "deepseek2", "deepseek3", "exaone-moe", "exaone3", "exaone4", "falcon3", "gemma", "gigachat", "glmedge", "granite", "granite-4.0", "granite-4.1", "grok-2", "hunyuan-dense", "hunyuan-moe"],
+  "gpt_oss_supported": true,
+  "features": {
+    "cpu_moe": true,
+    "n_cpu_moe": true,
+    "moe_cache_mib": true,
+    "moe_cache_cpu_share": true,
+    "flash_attention": true,
+    "kv_cache_type_k": ["f16", "q8_0", "q4_0", "q4_1", "iq4_nl", "q5_0", "q5_1"],
+    "kv_cache_type_v": ["f16", "q8_0", "q4_0", "q4_1", "iq4_nl", "q5_0", "q5_1"],
+    "tensor_override": true,
+    "jinja_template": true,
+    "context_size": true,
+    "batch_size": true,
+    "micro_batch_size": true
+  },
+  "mxfp4_documented": "MXFP4 support is implicit for gpt-oss architecture (native format per OpenAI). No explicit MXFP4 flag in --help output.",
+  "mxfp4_verified": "Not verified by loading model (no download authorized). Documented support via gpt-oss architecture listing and OpenAI's MXFP4 specification."
+}

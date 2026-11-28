@@ -1,0 +1,33 @@
+﻿{
+  "measured_system_resources": {
+    "total_ram_gb": 31.92,
+    "available_ram_gb": 22.51,
+    "commit_limit_gb": 38.8,
+    "commit_available_gb": 20.82,
+    "pagefile_status": "Enabled (commit limit exceeds physical RAM by ~6.9 GB)",
+    "disk_free_gb": 160.21,
+    "gpu": {
+      "name": "AMD Radeon RX 6800 XT",
+      "dedicated_vram_total_gb": 15.98,
+      "dedicated_vram_free_gb": 15.20,
+      "shared_gpu_memory_note": "AMD unified memory architecture may use system RAM for GPU allocations"
+    }
+  },
+  "safety_headroom_requirements": {
+    "min_available_ram_gb": 4.0,
+    "min_available_commit_gb": 4.0,
+    "min_dedicated_vram_gb": 2.0
+  },
+  "usable_for_model": {
+    "ram_gb": 18.51,
+    "commit_gb": 16.82,
+    "vram_gb": 13.20
+  },
+  "existing_heavy_processes": "No inference server currently running. llama-server not active.",
+  "model_size_estimates": {
+    "gpt_oss_20b_mxfp4_gguf_gb": 12.1,
+    "total_parameters_b": 20.91,
+    "active_parameters_b": 3.61,
+    "checkpoint_size_gib": 12.8
+  }
+}
