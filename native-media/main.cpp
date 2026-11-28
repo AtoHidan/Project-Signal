@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdarg>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -17,18 +18,31 @@
 namespace fs = std::filesystem;
 using namespace std::chrono_literals;
 
+static void obs_log_sink(int level, const char *format, va_list args, void *) {
+    char buf[2048];
+    vsnprintf(buf, sizeof(buf), format, args);
+    std::cerr << "OBSLOG\t" << level << "\t" << buf;
+}
+
+static bool dbg_on() {
+    static const bool v = std::getenv("SIGNAL_DEBUG") != nullptr;
+    return v;
+}
+
 #define OBS_API(X) \
     X(obs_get_version_string) X(obs_startup) X(obs_shutdown) X(obs_add_data_path) X(obs_wait_for_destroy_queue) \
+    X(base_set_log_handler) \
     X(obs_reset_video) X(obs_reset_audio) X(obs_open_module) X(obs_init_module) \
     X(obs_data_create) X(obs_data_release) X(obs_data_set_string) X(obs_data_set_int) X(obs_data_set_bool) \
     X(obs_source_create) X(obs_source_release) X(obs_set_output_source) \
+    X(obs_source_get_width) X(obs_source_get_height) X(obs_source_showing) X(obs_source_get_signal_handler) \
     X(obs_scene_create_private) X(obs_scene_release) X(obs_scene_add) X(obs_scene_get_source) X(obs_sceneitem_remove) \
     X(obs_sceneitem_set_bounds_type) X(obs_sceneitem_set_bounds_alignment) X(obs_sceneitem_set_bounds) \
     X(obs_video_encoder_create) X(obs_audio_encoder_create) X(obs_encoder_get_id) X(obs_encoder_release) X(obs_enum_encoder_types) \
     X(obs_encoder_set_video) X(obs_encoder_set_audio) X(obs_get_video) X(obs_get_audio) \
     X(obs_output_create) X(obs_output_release) X(obs_output_set_video_encoder) X(obs_output_set_audio_encoder) \
     X(obs_output_start) X(obs_output_stop) X(obs_output_force_stop) X(obs_output_active) \
-    X(obs_output_pause_recording) X(obs_output_resume_recording) X(obs_output_get_paused) \
+    X(obs_output_can_pause) X(obs_output_pause) X(obs_output_paused) \
     X(obs_output_get_signal_handler) X(obs_output_get_proc_handler) X(obs_output_get_last_error) \
     X(obs_output_get_total_frames) X(obs_get_total_frames) X(obs_get_lagged_frames) \
     X(signal_handler_connect) X(proc_handler_call) X(calldata_get_data)
@@ -164,6 +178,7 @@ int wmain(int argc, wchar_t **argv) {
         Api api(dll);
         require(std::string(api.obs_get_version_string()).rfind("32.1.2", 0) == 0, "Only OBS 32.1.2 is validated by this prototype");
         require(api.obs_startup("en-US", (out / "module-config").u8string().c_str(), nullptr), "OBS startup failed");
+        api.base_set_log_handler(&obs_log_sink, nullptr);
         Session session{api};
         api.obs_add_data_path((obs / "data/libobs").u8string().c_str());
         obs_video_info vi{};
@@ -182,14 +197,29 @@ int wmain(int argc, wchar_t **argv) {
                                         (obs / "data/obs-plugins" / name).u8string().c_str()) == MODULE_SUCCESS &&
                     api.obs_init_module(module), name);
         }
+        {
+            HMODULE winrt = LoadLibraryW(L"libobs-winrt.dll");
+            if (dbg_on()) std::cout << "DBG winrt-load=" << (winrt ? "ok" : "FAIL") << " err=" << GetLastError() << std::endl;
+            if (winrt) {
+                auto fn = reinterpret_cast<BOOL (*)()>(GetProcAddress(winrt, "winrt_capture_supported"));
+                if (dbg_on()) std::cout << "DBG winrt-supported=" << (fn ? (fn() ? "yes" : "no") : "no-proc") << std::endl;
+            }
+        }
         bool amf = false;
         const char *id = nullptr;
         for (size_t i = 0; api.obs_enum_encoder_types(i, &id); ++i)
             amf |= std::string(id) == "h264_texture_amf";
-        require(amf, "AMD texture AMF was not registered; no silent fallback");
+        const char *enc_env = std::getenv("SIGNAL_ENCODER");
+        const std::string enc_id = enc_env ? enc_env : "h264_texture_amf";
+        if (enc_id == "h264_texture_amf") require(amf, "AMD texture AMF was not registered; no silent fallback");
         Data display{api}, desktop{api}, video{api}, audio{api}, file{api}, buffer{api};
         int capture_mode = 0;
+        int target_method = 1;
         unsigned long long target_hwnd = 0;
+        std::string target_window;
+        std::string target_class;
+        std::string target_title;
+        std::string target_exe;
         try {
             std::ifstream target_file(out.u8string() + ".json");
             if (target_file) {
@@ -200,22 +230,57 @@ int wmain(int argc, wchar_t **argv) {
                     const auto colon = text.find(':', at);
                     return colon == std::string::npos ? 0 : std::strtoull(text.c_str() + colon + 1, nullptr, 10);
                 };
+                auto string_value = [&](const std::string &key) -> std::string {
+                    const auto at = text.find("\"" + key + "\"");
+                    if (at == std::string::npos) return {};
+                    const auto colon = text.find(':', at);
+                    if (colon == std::string::npos) return {};
+                    const auto first = text.find('"', colon);
+                    if (first == std::string::npos) return {};
+                    const auto second = text.find('"', first + 1);
+                    return second == std::string::npos ? std::string() : text.substr(first + 1, second - first - 1);
+                };
                 capture_mode = static_cast<int>(number("mode"));
                 target_hwnd = number("hwnd");
+                target_window = string_value("window");
+                target_class = string_value("class");
+                target_title = string_value("title");
+                target_exe = string_value("exe");
+                if (target_exe.empty() && !target_window.empty()) {
+                    const auto p1 = target_window.find(':');
+                    const auto p2 = p1 == std::string::npos ? std::string::npos : target_window.find(':', p1 + 1);
+                    if (p2 != std::string::npos) target_exe = target_window.substr(p2 + 1);
+                }
+                if (text.find("\"method\"") != std::string::npos) target_method = static_cast<int>(number("method"));
             }
         } catch (const std::exception &) { capture_mode = 0; }
-        if (capture_mode == 1) {
+        if (capture_mode == 2) {
+            // Automatic gameplay via the OBS game hook: captures only the target
+            // game's D3D surface (works with exclusive fullscreen). No monitor fallback.
+            Data gc{api};
+            gc.str("exe", target_exe);
+            if (!target_window.empty()) gc.str("window", target_window);
+            gc.integer("priority", target_exe.empty() ? 0 : 2); // EXE when known, else TITLE
+            gc.integer("capture_cursor", 0);
+            session.screen = api.obs_source_create("game_capture", "Game", gc.value, nullptr);
+            require(session.screen, "Game hook capture unavailable; automatic capture refused (no monitor fallback)");
+            if (dbg_on()) std::cout << "DBG game exe='" << target_exe << "' window='" << target_window << "'" << std::endl;
+        } else if (capture_mode == 1) {
             // Automatic gameplay: capture only the target window (WGC, BitBlt fallback).
             // Never fall back to monitor capture for automatic recording.
             Data window{api};
-            window.str("window", std::to_string(target_hwnd));
-            window.integer("method", 1);
+            window.str("window", target_window.empty() ? std::to_string(target_hwnd) : target_window);
+            if (!target_class.empty()) window.str("window_class", target_class);
+            if (!target_title.empty()) window.str("window_title", target_title);
+            window.integer("method", target_method);
             session.screen = api.obs_source_create("window_capture", "Game", window.value, nullptr);
             if (!session.screen) {
                 window.integer("method", 0);
                 session.screen = api.obs_source_create("window_capture", "Game", window.value, nullptr);
             }
             require(session.screen, "Isolated game capture unavailable; automatic capture refused (no monitor fallback)");
+            if (dbg_on()) std::cout << "DBG target mode=" << capture_mode << " window='" << target_window << "' class='" << target_class
+                      << "' title='" << target_title << "' method=" << target_method << std::endl;
         } else {
             DISPLAY_DEVICEA adapter{}, monitor{};
             adapter.cb = sizeof(adapter); monitor.cb = sizeof(monitor);
@@ -231,6 +296,11 @@ int wmain(int argc, wchar_t **argv) {
         if (desktop_audio) session.audio = api.obs_source_create("wasapi_output_capture", "Desktop audio", desktop.value, nullptr);
         if (microphone) session.mic = api.obs_source_create("wasapi_input_capture", "Microphone", desktop.value, nullptr);
         require(session.screen && (!desktop_audio || session.audio) && (!microphone || session.mic), "Display or WASAPI source creation failed");
+        if (session.screen) {
+            auto *sh = api.obs_source_get_signal_handler(session.screen);
+            api.signal_handler_connect(sh, "hooked", [](void *, calldata_t *) { if (dbg_on()) std::cout << "DBG hooked" << std::endl; }, nullptr);
+            api.signal_handler_connect(sh, "unhooked", [](void *, calldata_t *) { if (dbg_on()) std::cout << "DBG unhooked" << std::endl; }, nullptr);
+        }
         session.scene = api.obs_scene_create_private("SIGNAL capture");
         require(session.scene, "Scene creation failed");
         auto *item = session.item = api.obs_scene_add(session.scene, session.screen);
@@ -242,7 +312,7 @@ int wmain(int argc, wchar_t **argv) {
         video.str("rate_control", "CBR"); video.str("preset", "quality");
         video.integer("bitrate", bitrate); video.integer("keyint_sec", 2);
         audio.integer("bitrate", 192);
-        session.video = api.obs_video_encoder_create("h264_texture_amf", "Shared AMF", video.value, nullptr);
+        session.video = api.obs_video_encoder_create(enc_id.c_str(), "Shared", video.value, nullptr);
         session.aac = api.obs_audio_encoder_create("ffmpeg_aac", "Shared AAC", audio.value, 0, nullptr);
         require(session.video && session.aac, "AMD texture AMF or OBS AAC unavailable; no silent fallback");
         api.obs_encoder_set_video(session.video, api.obs_get_video());
@@ -334,26 +404,44 @@ int wmain(int argc, wchar_t **argv) {
             }
             if (command == 5) {
                 if (session.record && api.obs_output_active(session.record)) {
-                    api.obs_output_pause_recording(session.record);
                     replay_was_on = session.replay != nullptr;
                     if (session.replay) stop_output(session.replay, session.replay_stop, "Replay disabled");
-                    event("paused");
-                    std::cout << "Recording paused (focus lost)" << std::endl;
+                    if (api.obs_output_can_pause(session.record)) {
+                        api.obs_output_pause(session.record, true);
+                        event("paused");
+                        std::cout << "Recording paused (focus lost)" << std::endl;
+                    } else {
+                        // Output cannot pause: finalize safely; resume starts a new segment.
+                        stop_output(session.record, session.record_stop, "Recording saved");
+                        event("paused");
+                        std::cout << "Recording segmented (focus lost; output lacks pause)" << std::endl;
+                    }
                 }
             }
             if (command == 6) {
-                if (session.record && api.obs_output_get_paused(session.record)) {
-                    api.obs_output_resume_recording(session.record);
+                if (session.record && api.obs_output_paused(session.record)) {
+                    api.obs_output_pause(session.record, false);
                     if (replay_was_on && !session.replay) start_replay();
                     replay_was_on = false;
                     event("resumed");
                     std::cout << "Recording resumed (focus returned)" << std::endl;
+                } else if (!session.record) {
+                    start_record();
+                    if (replay_was_on && !session.replay) start_replay();
+                    replay_was_on = false;
+                    event("resumed");
+                    std::cout << "Recording resumed as a new segment (focus returned)" << std::endl;
                 }
             }
             save |= command == 3;
         };
-        event("ready", capture_mode == 1 ? "caps=game,pause" : "caps=monitor");
+        event("ready", (capture_mode == 1 || capture_mode == 2) ? "caps=game,pause" : "caps=monitor");
+        int dbg = 0;
         while (!stopping || pending) {
+            if (++dbg % 100 == 0 && session.screen && dbg_on())
+                std::cout << "DBG src=" << api.obs_source_get_width(session.screen) << "x"
+                          << api.obs_source_get_height(session.screen) << " showing="
+                          << api.obs_source_showing(session.screen) << std::endl;
             const auto now = std::chrono::steady_clock::now();
             bool save = auto_save && !sent && now - started >= std::chrono::seconds(auto_save);
             MSG message{};

@@ -91,7 +91,7 @@ def test_begin_auto_writes_isolated_target(tmp_path, monkeypatch):
     capture = native_capture.NativeCapture(store)
     capture.begin(store.settings(), auto=True, target={'hwnd': 123, 'exe': 'c:/games/x.exe', 'title': 'X'})
     target = json.loads((capture.folder.parent / (capture.folder.name + '.json')).read_text(encoding='utf-8'))
-    assert target['mode'] == 1 and target['hwnd'] == 123
+    assert target['mode'] == 2 and target['hwnd'] == 123 and target['exe'] == 'x.exe'
 
 
 def test_begin_auto_refuses_without_game_window(tmp_path, monkeypatch):

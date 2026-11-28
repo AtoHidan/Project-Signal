@@ -113,7 +113,7 @@ class NativeCapture:
             if not target or not target.get('hwnd'):
                 raise ValueError('Automatic capture needs a recognized game window; refusing to capture the desktop.')
             (parent / (self.folder.name + '.json')).write_text(
-                json.dumps({'mode': 1, 'hwnd': int(target['hwnd']),
+                json.dumps({'mode': 2, 'hwnd': int(target['hwnd']),
                             'exe': os.path.basename(target.get('exe', '')),
                             'title': target.get('title', '')}), encoding='utf-8')
         self.events = queue.Queue()
