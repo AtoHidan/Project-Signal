@@ -35,6 +35,30 @@ SIGNAL aims to become an **autonomous content creation engine** that transforms 
 | Linux desktop operation | Planned |
 | Autonomous publishing | Planned |
 
+
+## Getting Started
+
+### Windows
+
+See [Windows Installation Guide](docs/INSTALL-WINDOWS.md) for complete setup instructions.
+
+### Linux
+
+See [Linux Installation Guide](docs/INSTALL-LINUX.md) for distribution-specific setup.
+
+### Quick Start
+
+\\\ash
+git clone https://github.com/AtoHidan/Project-Signal.git
+cd Project-Signal
+git checkout work/native-media
+python -m venv .venv
+# Windows: .\.venv\Scripts\Activate.ps1
+# Linux:   source .venv/bin/activate
+pip install -r requirements.txt
+python launch.py
+\\\
+
 ## Documentation
 
 - [Project vision](PROJECT_VISION.md) · [Roadmap](ROADMAP.md) · [Handover](HANDOVER.md)
@@ -49,3 +73,4 @@ The existing Windows build launches at dist/v0.6/SIGNAL/SIGNAL.exe. Use a separa
 ---
 
 *Creative quality, capture performance, and Linux desktop operation are not release-validated.*
+

@@ -1,0 +1,99 @@
+# Linux Installation Guide
+
+## Prerequisites
+
+- Ubuntu/Debian, Fedora, or Arch-based distribution
+- Python 3.11+
+- Git
+- 16 GB RAM (minimum), 32 GB recommended
+
+## Distribution-Specific Prerequisites
+
+### Ubuntu/Debian
+
+\\\ash
+sudo apt update
+sudo apt install -y git python3 python3-venv python3-pip
+\\\
+
+### Fedora
+
+\\\ash
+sudo dnf install -y git python3 python3-pip
+\\\
+
+### Arch
+
+\\\ash
+sudo pacman -S --needed git python python-pip
+\\\
+
+## 1. Authenticate with GitHub
+
+\\\ash
+gh auth login
+\\\
+
+## 2. Clone Repository
+
+\\\ash
+git clone https://github.com/AtoHidan/Project-Signal.git
+cd Project-Signal
+\\\
+
+## 3. Select Development Branch
+
+\\\ash
+git checkout work/native-media
+git pull origin work/native-media
+\\\
+
+## 4. Create Python Virtual Environment
+
+\\\ash
+python3 -m venv .venv
+source .venv/bin/activate
+\\\
+
+## 5. Install Dependencies
+
+\\\ash
+pip install -r requirements.txt
+pip install -r requirements-linux-dev.txt
+\\\
+
+## 6. Configure AI Models
+
+Models are stored locally and excluded from Git. Place GGUF models in the configured model directory.
+
+## 7. Launch SIGNAL (Development)
+
+\\\ash
+python launch.py
+\\\
+
+## 8. Run Tests
+
+\\\ash
+python -m pytest tests/ -q
+\\\
+
+## 9. Collaboration Sync
+
+\\\ash
+python -B scripts/collab_sync.py status
+\\\
+
+## 10. Safe Update
+
+\\\ash
+git fetch origin
+git pull origin work/native-media
+\\\
+
+## Linux Limitations
+
+- Native media capture (OBS game hook) is Windows-only
+- Linux capture uses XDG ScreenCast portal/PipeWire (planned, not verified)
+- Full Linux production functionality has not been validated
+- Creative analysis pipeline runs on both platforms

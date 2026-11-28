@@ -114,3 +114,7 @@ Thumbs.db
 !/research/**
 
 !/docs/RESEARCH-PRESENTATION.md
+
+!/docs/INSTALL-WINDOWS.md
+!/docs/INSTALL-LINUX.md
+!/BRAND.md
