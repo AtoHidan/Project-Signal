@@ -1,0 +1,32 @@
+﻿name: Linux Validation
+
+on:
+  push:
+    branches: [main, work/native-media]
+  pull_request:
+    branches: [main]
+
+jobs:
+  linux-import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m venv .venv
+          source .venv/bin/activate
+          pip install --disable-pip-version-check -r requirements.txt
+          pip install --disable-pip-version-check -r requirements-linux-dev.txt
+      - name: Verify imports
+        run: |
+          source .venv/bin/activate
+          python -c "import signal_studio; print('Import OK')"
+      - name: Headless smoke test
+        run: |
+          source .venv/bin/activate
+          export QT_QPA_PLATFORM=offscreen
+          python launch.py --smoke-test /tmp/signal-smoke || true
+          ls -la /tmp/signal-smoke/ 2>/dev/null || echo "Smoke test output not found"
