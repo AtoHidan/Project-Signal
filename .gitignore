@@ -118,3 +118,6 @@ Thumbs.db
 !/docs/INSTALL-WINDOWS.md
 !/docs/INSTALL-LINUX.md
 !/BRAND.md
+
+!/assets/
+!/assets/**

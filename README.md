@@ -1,76 +1,83 @@
 # PROJECT SIGNAL
 
-> **Windows-first desktop prototype for gameplay capture, replay, local AI analysis, editing and review.**
+<p align="center">
+  <img src="assets/banners/hero.svg" alt="SIGNAL Hero" width="100%"/>
+</p>
 
-[![Status](https://img.shields.io/badge/status-v0.6.0.dev0-blueviolet)]()
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20dev-silver)]()
-[![License](https://img.shields.io/badge/license-MIT%20(pending)-grey)]()
+## Play more. Edit less.
+
+**Play whatever you want. Stream whenever you want. SIGNAL handles the content creation.**
+
+SIGNAL is a local AI-powered gaming content studio. From gameplay capture to intelligent content creation — all on your machine.
 
 ---
 
-## Vision
+## Application Showcase
 
-SIGNAL aims to become an **autonomous content creation engine** that transforms raw gameplay into polished, reviewable video content through:
+<p align="center">
+  <img src="signal_studio/assets/signal-mark.png" alt="SIGNAL Mark" width="128"/>
+</p>
 
-- **Native capture** — game-hook based recording with pause/resume and Alt+Tab lifecycle
-- **Multimodal perception** — frame, audio, and OCR analysis with temporal evidence
-- **AI reasoning** — structured narrative, humor, and editorial intelligence
-- **Deterministic validation** — evidence-grounded claims with confidence calibration
-- **Assisted publishing** — review-gated export and distribution
+*Current application interface (development build)*
 
-## Current Status
+---
 
-| Capability | Status |
-|------------|--------|
+## Navigation
+
+| [Windows Install](docs/INSTALL-WINDOWS.md) | [Linux Install](docs/INSTALL-LINUX.md) | [Architecture](docs/NATIVE-MEDIA-PHASE-2.md) | [Research](docs/RESEARCH-PRESENTATION.md) | [Roadmap](ROADMAP.md) | [Handover](HANDOVER.md) |
+
+---
+
+## Gameplay-to-Content Workflow
+
+`mermaid
+graph LR
+    A[Gameplay] --> B[Capture]
+    B --> C[Replay Buffer]
+    C --> D[AI Perception]
+    D --> E[Content Draft]
+    E --> F[Review]
+    F --> G[Publish]
+`
+
+---
+
+## Feature Showcase
+
+| Feature | Status |
+|---------|--------|
 | Game capture (OBS game hook) | Owner-verified |
 | Replay buffer + pause/resume | Owner-verified |
-| Game recognition (foreground, no injection) | Owner-verified |
+| Game recognition (no injection) | Owner-verified |
 | Alt+Tab lifecycle | Owner-verified |
-| Multimodal perception pipeline | Experimentally demonstrated |
-| Evidence timeline (45 entries) | Experimentally demonstrated |
-| Narrative intelligence (Task 22) | Experimentally demonstrated |
-| Humor/editorial intelligence (Task 23) | Experimentally demonstrated |
-| Hybrid synthesis (Task 24) | Partially implemented |
-| Model reassessment (Phase 3) | In progress |
-| Linux desktop operation | Planned |
+| Multimodal perception | Experimentally demonstrated |
+| Evidence timeline | Experimentally demonstrated |
+| Narrative intelligence | Experimentally demonstrated |
+| Humor/editorial intelligence | Experimentally demonstrated |
+| Model reassessment | In progress |
+| Linux desktop | Planned |
 | Autonomous publishing | Planned |
 
+---
 
-## Getting Started
+## Installation
 
-### Windows
+<p align="center">
+  <a href="docs/INSTALL-WINDOWS.md"><img src="assets/banners/install-windows.svg" alt="Windows Installation" width="300"/></a>
+  <a href="docs/INSTALL-LINUX.md"><img src="assets/banners/install-linux.svg" alt="Linux Installation" width="300"/></a>
+</p>
 
-See [Windows Installation Guide](docs/INSTALL-WINDOWS.md) for complete setup instructions.
+---
 
-### Linux
+## Current Development Status
 
-See [Linux Installation Guide](docs/INSTALL-LINUX.md) for distribution-specific setup.
+v0.6.0.dev0 — Windows-first desktop prototype. Creative quality, capture performance, and Linux desktop operation are not release-validated.
 
-### Quick Start
-
-\\\ash
-git clone https://github.com/AtoHidan/Project-Signal.git
-cd Project-Signal
-git checkout work/native-media
-python -m venv .venv
-# Windows: .\.venv\Scripts\Activate.ps1
-# Linux:   source .venv/bin/activate
-pip install -r requirements.txt
-python launch.py
-\\\
+---
 
 ## Documentation
 
 - [Project vision](PROJECT_VISION.md) · [Roadmap](ROADMAP.md) · [Handover](HANDOVER.md)
 - [Development guide](DEVELOPMENT.md) · [Model setup](MODEL_SETUP.md)
 - [Research presentation](docs/RESEARCH-PRESENTATION.md) · [Research manifest](research/RESEARCH_MANIFEST.md)
-- [Contributor rules](AGENTS.md) · [Third-party notices](THIRD_PARTY.md)
-
-## Quick Start
-
-The existing Windows build launches at dist/v0.6/SIGNAL/SIGNAL.exe. Use a separate test profile when launching from source. See [DEVELOPMENT.md](DEVELOPMENT.md).
-
----
-
-*Creative quality, capture performance, and Linux desktop operation are not release-validated.*
-
+- [Brand identity](BRAND.md) · [Contributor rules](AGENTS.md)
