@@ -68,3 +68,5 @@ $env:SIGNAL_CAPTURE_DIAG = "$env:LOCALAPPDATA\Temp\kilo\signal-capture-diag.json
 .\.venv\Scripts\pythonw.exe .\launch.py
 ```
 Launch the target game, confirm the diag log shows `attempting to hook process: <game>.exe` (never a browser), Alt+Tab to Notepad and back (one continuous file, timer pauses), then close the game (prompt finalize, no frozen tail). For manual/desktop capture on the second monitor set `$env:SIGNAL_CAPTURE_MONITOR = "2"` before launch.
+
+- Research checkpoint (2026-11-28): Preserved research artifacts in esearch/ directory. gpt-oss-20b MXFP4 provisionally selected for next controlled evaluation. No model download or inference authorized. See docs/RESEARCH-PRESENTATION.md and esearch/RESEARCH_MANIFEST.md.

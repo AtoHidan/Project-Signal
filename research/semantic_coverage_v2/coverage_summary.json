@@ -1,0 +1,40 @@
+{
+  "windows": [
+    {
+      "window": "40-50s",
+      "finish": "stop",
+      "tokens": 3317,
+      "time": 35.77
+    },
+    {
+      "window": "50-60s",
+      "finish": "stop",
+      "tokens": 3103,
+      "time": 32.67
+    },
+    {
+      "window": "60-70s",
+      "finish": "stop",
+      "tokens": 3468,
+      "time": 41.1
+    },
+    {
+      "window": "70-80s",
+      "finish": "length",
+      "tokens": 3506,
+      "time": 43.52
+    },
+    {
+      "window": "80-90s",
+      "finish": "stop",
+      "tokens": 2886,
+      "time": 34.77
+    }
+  ],
+  "total_processing_s": 187.83,
+  "post_cleanup_ram": {
+    "ram_used_gb": 7.853,
+    "ram_avail_gb": 24.071,
+    "commit_used_gb": 11.277
+  }
+}

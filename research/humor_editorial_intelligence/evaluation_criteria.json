@@ -1,0 +1,21 @@
+{
+  "criteria": [
+    "humor_recognition",
+    "comedic_explanation_specificity",
+    "editorial_intervention_recognition",
+    "gameplay_vs_editing_distinction",
+    "temporal_accuracy",
+    "causal_grounding",
+    "unsupported_interpretations",
+    "confidence_calibration",
+    "transferable_principles",
+    "insights_per_100_tokens"
+  ],
+  "frozen_before_inference": true,
+  "description": "Evaluate whether structured humor and editorial reasoning (B) provides genuinely improved understanding over conventional interpretation (A).",
+  "max_tokens": 3072,
+  "temperature": 0.2,
+  "requests": 2,
+  "model": "Qwen3-VL 8B Q4_K_M",
+  "source_hash": "ab4b8952d9908ef5582b8c274ae355083452087d6146d97ae0dbf21a061c0d24"
+}

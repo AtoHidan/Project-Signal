@@ -1,0 +1,104 @@
+{
+  "A": {
+    "finish": "stop",
+    "tokens": 2435,
+    "time": 11.12
+  },
+  "B": {
+    "finish": "length",
+    "tokens": 3698,
+    "time": 28.27
+  },
+  "total_processing_s": 31.9,
+  "baseline": {
+    "ram_commit": {
+      "ram_used_gb": 13.371,
+      "ram_avail_gb": 18.553,
+      "commit_used_gb": 16.765,
+      "commit_limit_gb": 38.802
+    },
+    "gpu": {
+      "dedicated_bytes": null,
+      "shared_bytes": null,
+      "ts": 0,
+      "valid": false,
+      "stale": true
+    },
+    "process_tree_rss": null,
+    "adapter": {
+      "name": "AMD Radeon RX 6800 XT",
+      "capacity_bytes": 17131864064,
+      "shared_bytes": 17139103744
+    },
+    "ts": 1795854960.6945863
+  },
+  "peak": {
+    "ram_commit": {
+      "ram_used_gb": 13.457,
+      "ram_avail_gb": 18.467,
+      "commit_used_gb": 16.851,
+      "commit_limit_gb": 38.802
+    },
+    "gpu": {
+      "dedicated_bytes": 9384263680,
+      "shared_bytes": 812011520,
+      "ts": 1795854981.4879043,
+      "valid": true,
+      "query_latency_s": 3.165,
+      "stale": false
+    },
+    "process_tree_rss": null,
+    "adapter": {
+      "name": "AMD Radeon RX 6800 XT",
+      "capacity_bytes": 17131864064,
+      "shared_bytes": 17139103744
+    },
+    "ts": 1795854983.7203708
+  },
+  "final": {
+    "ram_commit": {
+      "ram_used_gb": 13.388,
+      "ram_avail_gb": 18.536,
+      "commit_used_gb": 16.782,
+      "commit_limit_gb": 38.802
+    },
+    "gpu": {
+      "dedicated_bytes": 9354838016,
+      "shared_bytes": 812011520,
+      "ts": 1795854996.7075615,
+      "valid": true,
+      "query_latency_s": 2.955,
+      "stale": false
+    },
+    "process_tree_rss": null,
+    "adapter": {
+      "name": "AMD Radeon RX 6800 XT",
+      "capacity_bytes": 17131864064,
+      "shared_bytes": 17139103744
+    },
+    "ts": 1795855000.2392962
+  },
+  "post_cleanup": {
+    "ram_commit": {
+      "ram_used_gb": 8.25,
+      "ram_avail_gb": 23.675,
+      "commit_used_gb": 11.644,
+      "commit_limit_gb": 38.802
+    },
+    "gpu": {
+      "dedicated_bytes": 1681268736,
+      "shared_bytes": 162033664,
+      "ts": 1795855001.7087042,
+      "valid": true,
+      "query_latency_s": 3.0,
+      "stale": false
+    },
+    "process_tree_rss": null,
+    "adapter": {
+      "name": "AMD Radeon RX 6800 XT",
+      "capacity_bytes": 17131864064,
+      "shared_bytes": 17139103744
+    },
+    "ts": 1795855003.7092648
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "label": "A",
+  "raw_response": "At 41s, the player, in a survival game, aims a bow at a character on a wooden structure, with a “STARVING 31” HUD indicator. By 45s, the camera focuses on the character — a smiling person with dark hair — before cutting to a close-up at 49s, suggesting a comedic or dramatic moment. At 51s, the character is shown lying prone on the structure, and the player’s emotional reaction (“He’s got a gun! Bro, he’s a rat. No, please don’t. No!”) implies a tense or tragic encounter. The character then runs away at 55s, and by 59s, they’re gone, leaving the player alone on the structure.\n\nAt 60s, the player interacts with the character Joseph via an inventory screen, noting military gear and commenting on it (“What kind of people are here? Ooh, military great. Extended mag, who gives a shit?”). The player’s starvation level spikes dramatically from 26 to 294, likely due to game progression or time passage. At 65s, the inventory for Joseph is shown with various items.\n\nAt 69s, the player shifts to a new location — a field near a large green structure — where HUD elements indicate “UPKEEP TIME 3 days” and “BUILDING PRIVILEGE 92.” At 71s, the player reacts to an unexpected event (“Okay, money. What the hell was that? Somebody just flew down off the edge.”), though the visual evidence doesn’t confirm the event. The view switches from third-person to first-person between 75s and 79s.\n\nAt 81s, the player is in a dim, outdoor environment with low health and stamina, reacting with frustration (“Oh, what the fuck?”) to an unseen event. The player continues navigating toward a red metal tower, crouching behind cover at 89s, with the crosshair aimed at the grass — suggesting preparation for potential danger or interaction.\n\nThroughout, the player’s starvation level remains low (7–294), health fluctuates, and the environment shifts from wooden structures to open fields and towers, with a mix of combat, exploration, and narrative reactions.",
+  "usage": {
+    "completion_tokens": 478,
+    "prompt_tokens": 1957,
+    "total_tokens": 2435,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    }
+  },
+  "finish_reason": "stop",
+  "processing_s": 11.12
+}

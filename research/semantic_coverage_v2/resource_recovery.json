@@ -1,0 +1,12 @@
+{
+  "measurement_type": "current (post-experiment, not historical post-cleanup)",
+  "ram_used_gb": 7.979,
+  "ram_avail_gb": 23.945,
+  "commit_used_gb": 11.378,
+  "commit_limit_gb": 38.802,
+  "vram_capacity_bytes": 17131864064,
+  "vram_dedicated_used_bytes": 1731444736,
+  "vram_available_bytes": 15400419328,
+  "owned_inference_processes": "none detected (no llama/python inference running)",
+  "historical_post_cleanup_vram": "UNAVAILABLE (not recorded during Task 21E)"
+}

@@ -1,0 +1,14 @@
+{
+  "criteria": [
+    "narrative_coherence",
+    "event_linkage",
+    "dialogue_relevance",
+    "editorial_awareness",
+    "evidence_grounding",
+    "uncertainty_calibration",
+    "unsupported_claims",
+    "information_density"
+  ],
+  "frozen_before_inference": true,
+  "description": "Evaluate whether structured narrative reasoning (B) provides genuinely improved understanding over conventional summary (A)."
+}

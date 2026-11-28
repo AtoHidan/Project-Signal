@@ -108,3 +108,9 @@ Thumbs.db
 /scripts/creative_rd_probe.py
 /scripts/prepare_vulkan_build.py
 /scripts/build_whisper_vulkan.cmd
+
+# Research documentation (tracked)
+!/research/
+!/research/**
+
+!/docs/RESEARCH-PRESENTATION.md
