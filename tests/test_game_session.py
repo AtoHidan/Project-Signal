@@ -19,18 +19,43 @@ def make_tracker(store, **kwargs):
                           new_session_gap=1800.0, running_scan_interval=1e9, **kwargs)
 
 
-def test_alt_tab_within_grace_keeps_one_session(store):
+def test_alt_tab_pauses_without_ending_session(store):
     tracker = make_tracker(store)
-    tracker.poll(now=0.0, probe=probe('cs2.exe'), running_names=set())
+    tracker.poll(now=0.0, probe=probe('cs2.exe','c:/games/cs2.exe'), running_names={'cs2.exe'})
     first = tracker.current_session()
     assert first is not None
-    tracker.poll(now=0.5, probe=None, running_names=set())
-    tracker.poll(now=2.0, probe=None, running_names=set())
+    tracker.poll(now=0.5, probe=None, running_names={'cs2.exe'})
+    tracker.poll(now=2.0, probe=None, running_names={'cs2.exe'})
     assert tracker.current_session()['id'] == first['id']
-    tracker.poll(now=10.0, probe=None, running_names=set())
+    assert tracker.paused is True
+    # Extended focus loss keeps the session while the game process is alive.
+    tracker.poll(now=100.0, probe=None, running_names={'cs2.exe'})
+    assert tracker.current_session()['id'] == first['id'] and tracker.paused is True
+    # Closing the game finalizes the session.
+    tracker.poll(now=101.0, probe=None, running_names=set())
     assert tracker.current_session() is None
     rows = store.rows('SELECT * FROM game_sessions ORDER BY id')
     assert len(rows) == 1 and rows[0]['state'] == 'ended'
+
+
+def test_repeated_focus_changes_keep_one_session(store):
+    tracker = make_tracker(store)
+    tracker.poll(now=0.0, probe=probe('cs2.exe','c:/games/cs2.exe'), running_names={'cs2.exe'})
+    first = tracker.current_session()['id']
+    for step in range(1, 6):
+        tracker.poll(now=step * 1.0, probe=None, running_names={'cs2.exe'})
+        tracker.poll(now=step * 1.0 + 0.5, probe=probe('cs2.exe','c:/games/cs2.exe'), running_names={'cs2.exe'})
+    assert tracker.current_session()['id'] == first
+    assert len(store.rows('SELECT id FROM game_sessions')) == 1
+
+
+def test_paused_session_does_not_auto_capture(store):
+    tracker = make_tracker(store)
+    tracker.poll(now=0.0, probe=probe('cs2.exe','c:/games/cs2.exe'), running_names={'cs2.exe'})
+    assert tracker.should_auto_capture({'auto_capture': True}) is True
+    tracker.poll(now=1.0, probe=None, running_names={'cs2.exe'})
+    assert tracker.paused is True
+    assert tracker.should_auto_capture({'auto_capture': True}) is False
 
 
 def test_game_switch_closes_previous_and_opens_new(store):
@@ -46,12 +71,28 @@ def test_game_switch_closes_previous_and_opens_new(store):
 
 def test_same_game_return_within_grace_is_not_a_new_session(store):
     tracker = make_tracker(store)
-    tracker.poll(now=0.0, probe=probe('cs2.exe'), running_names=set())
+    tracker.poll(now=0.0, probe=probe('cs2.exe','c:/games/cs2.exe'), running_names={'cs2.exe'})
     first = tracker.current_session()
-    tracker.poll(now=1.0, probe=None, running_names=set())
-    tracker.poll(now=3.0, probe=probe('cs2.exe'), running_names=set())
+    tracker.poll(now=1.0, probe=None, running_names={'cs2.exe'})
+    tracker.poll(now=3.0, probe=probe('cs2.exe','c:/games/cs2.exe'), running_names={'cs2.exe'})
     assert tracker.current_session()['id'] == first['id']
+    assert tracker.paused is False
     assert len(store.rows('SELECT id FROM game_sessions')) == 1
+
+
+def test_switching_games_tags_recordings_to_originating_session(store):
+    tracker = make_tracker(store)
+    tracker.poll(now=0.0, probe=probe('cs2.exe','c:/games/cs2.exe'), running_names={'cs2.exe'})
+    first = tracker.current_session()
+    rid = store.execute("INSERT INTO recordings(path,fingerprint,name,info,added) VALUES(?,?,?,?,?)",
+                        ('/tmp/a.mkv', 'fpa', 'a', '{}', 0.0))
+    tracker.poll(now=1.0, probe=probe('valorant-win64-shipping.exe'), running_names={'valorant-win64-shipping.exe'})
+    second = tracker.current_session()
+    assert second['id'] != first['id']
+    # A save that began under the first game stays tagged to the first game.
+    tracker.tag_recording(rid, capture_session_id=1, session_id=first['id'])
+    row = store.rows('SELECT game_id, session_id FROM recordings WHERE id=?', (rid,))[0]
+    assert row['session_id'] == first['id'] and row['game_id'] == first['identity_id']
 
 
 def test_multi_day_gap_creates_new_session(store):

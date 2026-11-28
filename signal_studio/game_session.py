@@ -30,23 +30,38 @@ class SessionTracker:
         self.last_poll = 0.0
         self.last_running_scan = 0.0
         self._running = set()
+        self._running_exes = set()
         self.focus_loss_since = None
         self.last_game_seen = 0.0
+        self.paused = False
 
     def running_names(self, now):
         if now - self.last_running_scan >= self.running_scan_interval:
             self.last_running_scan = now
-            names = set()
+            names, exes = set(), set()
             try:
                 import psutil
-                for process in psutil.process_iter(['name']):
+                for process in psutil.process_iter(['name', 'exe']):
                     name = (process.info.get('name') or '').lower()
+                    exe = (process.info.get('exe') or '').lower()
                     if name:
                         names.add(name)
+                    if exe:
+                        exes.add(os.path.basename(exe))
             except (psutil.Error, ImportError):
-                names = set()
+                names, exes = set(), set()
             self._running = names
+            self._running_exes = exes
         return self._running
+
+    def _game_running(self, identity):
+        """True while the session's game process is still alive (any focus state)."""
+        if not identity:
+            return False
+        exe = os.path.basename((identity.get('exe') or '').lower())
+        if exe:
+            return exe in self._running_exes or exe in self._running
+        return (identity.get('name') or '').lower() in self._running
 
     def _open(self, identity, source):
         now = time.time()
@@ -71,6 +86,7 @@ class SessionTracker:
         self.store.execute('UPDATE game_identities SET sessions=sessions+1 WHERE id=?', (self.current['identity_id'],))
         self.current = None
         self.focus_loss_since = None
+        self.paused = False
 
     def poll(self, now=None, probe=None, running_names=None, graphics=None, extra='', source='auto'):
         """Advance the state machine; returns the active identity dict or None."""
@@ -80,6 +96,8 @@ class SessionTracker:
         self.last_poll = now
         if running_names is None:
             running_names = self.running_names(now)
+        else:
+            self._running = set(running_names)
         if probe is None:
             probe = foreground()
         result = classify(probe, extra=extra, running_names=running_names, graphics=graphics)
@@ -94,6 +112,7 @@ class SessionTracker:
         if identity is not None:
             self.last_game_seen = now
             self.focus_loss_since = None
+            self.paused = False
             if self.current is None:
                 self._open(identity, source)
             elif self.current['identity_id'] != identity['id']:
@@ -108,9 +127,10 @@ class SessionTracker:
                 self.store.execute('UPDATE game_sessions SET confidence=?, streaming_context=? WHERE id=?',
                                    (self.current['confidence'], self.streaming, self.current['id']))
         elif self.current is not None:
-            if self.focus_loss_since is None:
-                self.focus_loss_since = now
-            if now - self.focus_loss_since >= self.grace_seconds:
+            # Focus loss pauses capture but never ends the session while the game runs.
+            if self._game_running(self.current_identity()):
+                self.paused = True
+            else:
                 self._close('ended')
         return self.current_identity()
 
@@ -124,7 +144,7 @@ class SessionTracker:
 
     def should_auto_capture(self, settings):
         identity = self.current_identity()
-        if identity is None:
+        if identity is None or self.paused:
             return False
         if identity.get('kind') != 'game' or identity.get('confidence', 0.0) < self.min_confidence:
             return False
@@ -138,17 +158,26 @@ class SessionTracker:
         _, auto_replay = self.recognizer.effective_prefs(identity, settings)
         return bool(auto_replay)
 
-    def tag_recording(self, recording_id, capture_session_id=None):
-        if not self.current:
+    def tag_recording(self, recording_id, capture_session_id=None, session_id=None):
+        session = self.current
+        if session_id is not None:
+            rows = self.store.rows('SELECT * FROM game_sessions WHERE id=?', (session_id,))
+            session = rows[0] if rows else None
+        if not session:
             return None
-        ids = list(self.current.get('recording_ids', []))
+        ids = list((session.get('recording_ids') or []))
+        try:
+            ids = json.loads(ids) if isinstance(ids, str) else ids
+        except (ValueError, TypeError):
+            ids = []
         if recording_id not in ids:
             ids.append(recording_id)
-        self.current['recording_ids'] = ids
+        if session is self.current:
+            self.current['recording_ids'] = ids
         self.store.execute('UPDATE game_sessions SET recording_ids=?, capture_session_id=? WHERE id=?',
-                           (json.dumps(ids), capture_session_id, self.current['id']))
+                           (json.dumps(ids), capture_session_id, session['id']))
         self.store.execute('UPDATE recordings SET game_id=?, session_id=? WHERE id=?',
-                           (self.current['identity_id'], self.current['id'], recording_id))
+                           (session['identity_id'], session['id'], recording_id))
         return self.current['id']
 
     def add_bookmark(self, label='Capture bookmark', time_offset=None):

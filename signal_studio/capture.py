@@ -140,6 +140,7 @@ class Capture:
         self.process=None;self.pipes=[];self.log=None;self.folder=None
         self.session=None;self.manual_since=None;self.started=0;self.game='';self.status='Capture ready'
         self.bookmarks=[];self.options={};self.replay=False;self.auto_session=False
+        self.auto_pause=False
         self.worker=None;self.error='';self.last_recording=None
         # The GDI path passed real audio/visual synchronization on this PC.
         # The experimental WGC path remains internal until its timing is reliable.
@@ -175,6 +176,8 @@ class Capture:
         self.game=active_game(options['game_processes'])
         identity=self.tracker.current_identity()
         if identity and identity.get('name'):self.game=identity['name']
+        current=self.tracker.current_session()
+        self.record_session=current['id'] if current else None
         self.folder=self.store.root/'capture'/('session-'+str(time.time_ns()))
         self.folder.mkdir(parents=True)
         self._prune_offset=0;self._prune_rows.clear()
@@ -319,7 +322,7 @@ class Capture:
         rid,_=ingest(self.store,output,stable_seconds=0)
         marks=[{'time':max(0,min(end-0.001,t)-start),'label':'Capture bookmark'} for t in self.bookmarks if start<=t<=end+1]
         self.store.execute('UPDATE recordings SET game=?,manual=? WHERE id=?',(self.game,json.dumps(marks),rid))
-        self.tracker.tag_recording(rid,self.session)
+        self.tracker.tag_recording(rid,self.session,self.record_session)
         thumbnail=self.store.root/'thumbs'/f'{rid}.jpg'
         run([ffmpeg(),'-y','-loglevel','error','-i',output,'-frames:v','1','-vf','scale=560:-2','-update','1',thumbnail])
         self.store.execute("UPDATE capture_sessions SET state='saved',ended=?,recording_id=? WHERE id=?",(time.time(),rid,self.session))
@@ -359,7 +362,7 @@ class Capture:
             if not self.buffering:raise ValueError('Enable the replay buffer before saving recent gameplay.')
             if self.recording:raise ValueError('Stop and save the full session first. Replay saving during a session is not yet available.')
             self.save(self.store.settings()['replay_seconds'])
-            if self.replay and not self.stopping.is_set():self.begin()
+            if self.replay and not self.stopping.is_set() and not self.auto_pause:self.begin()
         elif action=='buffer':
             self.replay=not self.replay
             self.store.save_settings({'replay_enabled':self.replay})
@@ -395,14 +398,26 @@ class Capture:
                 if auto_enabled or self.recording:
                     self.tracker.poll(extra=options['game_processes'])
                 identity=self.tracker.current_identity() if auto_enabled else None
-                want=bool(identity) and (options['auto_record'] or self.tracker.should_auto_capture(options))
+                want=bool(identity) and not self.tracker.paused and (
+                    options['auto_record'] or self.tracker.should_auto_capture(options))
+                auto_pause=False
                 if self.stopping.is_set():break
-                if want and not self.recording and time.monotonic()-self.last_auto_failure>30:
+                current_session=self.tracker.current_session()
+                switched=(self.recording and self.record_session is not None and current_session is not None
+                          and current_session['id']!=self.record_session)
+                if switched:
+                    self.auto_session=False;self.handle('record')
+                elif want and not self.recording and time.monotonic()-self.last_auto_failure>30:
                     self.handle('record');self.auto_session=True
-                elif not want and self.auto_session and self.recording:
-                    self.handle('record');self.auto_session=False
+                elif not want and self.auto_session:
+                    if self.recording:
+                        self.auto_pause=True;self.handle('record')
+                    self.auto_session=False;auto_pause=True
                 elif want and options['auto_replay'] and not self.replay and not self.buffering:
                     self.handle('buffer')
+                if auto_pause and not self.recording and self.process:
+                    self.discard();self.status='Capture ready'
+                self.auto_pause=False
                 if self.process:
                     if self.process.poll() is not None:
                         if not self.use_gdi and time.monotonic()-self.started<8:
@@ -422,13 +437,13 @@ class Capture:
             elif self.process:self.discard()
         except Exception as exc:
             self.interrupt(exc)
-        self.tracker.close()
 
     def interrupt(self, exc):
         self.error=str(exc)
         try:self.end_process()
         except Exception as cleanup:self.error+='; '+str(cleanup)
         self.manual_since=None;self.replay=False;self.auto_session=False
+        self.record_session=None;self.auto_pause=False
         self.last_auto_failure=time.monotonic();self.status='Capture needs attention'
         if self.session:self.store.execute("UPDATE capture_sessions SET state='interrupted',error=? WHERE id=? AND state='capturing'",(self.error,self.session))
         self.notify(self.error)
@@ -444,8 +459,10 @@ class Capture:
     def close(self, timeout=20):
         if not self.stopping.is_set():
             self.stopping.set();self.requests.put(None)
-        if self.worker is None:return True
+        if self.worker is None:
+            self.tracker.close();return True
         self.worker.join(timeout=timeout)
+        self.tracker.close()
         return not self.worker.is_alive()
 
 

@@ -63,6 +63,7 @@ class NativeCapture:
         self.imports = {}
         self.markers = []
         self.tracker = SessionTracker(store)
+        self.record_session = None
 
     @property
     def recording(self):
@@ -85,8 +86,10 @@ class NativeCapture:
         self.stopping.set()
         self.requests.put(None)
         if self.worker is None:
+            self.tracker.close()
             return True
         self.worker.join(timeout)
+        self.tracker.close()
         return not self.worker.is_alive()
 
     def begin(self, settings):
@@ -154,7 +157,7 @@ class NativeCapture:
                 def save():
                     rid = import_native(self.store, path)
                     if rid is not None:
-                        self.tracker.tag_recording(rid, self.session)
+                        self.tracker.tag_recording(rid, self.session, self.record_session)
                     if markers:
                         self.store.execute("UPDATE recordings SET manual=? WHERE path=? AND manual='[]'",
                                            (json.dumps(markers), str(path)))
@@ -215,7 +218,7 @@ class NativeCapture:
             self.store.execute('UPDATE capture_sessions SET state=?,error=?,ended=? WHERE id=?',
                                ('interrupted' if error else 'saved', error, time.time(), self.session))
             self.session = None
-        self.tracker.close()
+        self.record_session = None
         self.status = 'Native capture needs attention' if error else 'Native capture ready'
         if error:
             self.notify(f'Capture failed: {error}')
@@ -238,6 +241,7 @@ class NativeCapture:
                         break
                     try:
                         now = time.monotonic()
+                        auto_pause = False
                         if now >= next_check:
                             next_check = now + 1
                             settings = self.store.settings()
@@ -248,11 +252,23 @@ class NativeCapture:
                                 self.tracker.poll(extra=settings['game_processes'])
                             if not action and auto_enabled and now >= auto_retry:
                                 identity = self.tracker.current_identity()
-                                want = bool(identity) and (settings['auto_record'] or self.tracker.should_auto_capture(settings))
-                                if want and not self.recording:
-                                    action, auto_session = 'record', True
-                                elif not want and auto_session and self.recording:
+                                current_session = self.tracker.current_session()
+                                switched = (self.recording and self.record_session is not None and
+                                            current_session is not None and current_session['id'] != self.record_session)
+                                want = bool(identity) and not self.tracker.paused and (
+                                    settings['auto_record'] or self.tracker.should_auto_capture(settings))
+                                if switched:
+                                    # Finalize the previous game's recording before the new one starts.
                                     action, auto_session = 'record', False
+                                elif want and not self.recording:
+                                    action, auto_session = 'record', True
+                                    self.record_session = current_session['id'] if current_session else None
+                                elif not want and auto_session:
+                                    if self.recording:
+                                        action, auto_session = 'record', False
+                                    else:
+                                        auto_session = False
+                                    auto_pause = True
                                 elif want and settings['auto_replay'] and self.process and not self.replay:
                                     action = 'buffer'
                         if action in ('record', 'buffer', 'restore-buffer'):
@@ -292,6 +308,10 @@ class NativeCapture:
                         if self.process and self.process.poll() is not None:
                             raise OSError('Native worker stopped; see native-capture.log.')
                         if self.process and idle_since is not None and now - idle_since > 1 and self.requests.empty():
+                            self.finish(pool)
+                            idle_since = None
+                        if auto_pause and not self.recording:
+                            # Automatic pause: stop the worker so replay never buffers the desktop.
                             self.finish(pool)
                             idle_since = None
                     except Exception as exc:
