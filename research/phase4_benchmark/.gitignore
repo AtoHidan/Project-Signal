@@ -1,0 +1,6 @@
+_export/
+__pycache__/
+*.sqlite
+*.log
+perception/
+inspect_frames/

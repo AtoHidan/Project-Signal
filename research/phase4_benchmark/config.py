@@ -1,0 +1,74 @@
+"""Configuration: paths, declared budgets, runtimes, safety thresholds.
+
+Reuses the validated Phase 4 Task 1 model/runtime configuration (no new model
+downloads, no controller optimization). Budgets are declared BEFORE the run and
+enforced by the orchestrator/wrapper (PLAN.md v2 9).
+"""
+import json
+import os
+from pathlib import Path
+
+ART = Path(__file__).resolve().parent
+ROOT = ART.parents[1]  # repo root
+POC_CONFIG = ROOT / "research" / "active_investigation" / "phase4_task1" / "config.json"
+
+_poc = json.loads(POC_CONFIG.read_text(encoding="utf-8"))
+
+
+def expand(p):
+    return os.path.expandvars(
+        str(p).replace("%LOCALAPPDATA%", os.environ.get("LOCALAPPDATA", ""))
+        .replace("%USERPROFILE%", os.environ.get("USERPROFILE", ""))
+    )
+
+
+# ---- source + models (read-only) ----
+SOURCE_MEDIA = expand(r"C:\Users\mitso\Desktop\GTA 6 – CRAZY 5-Star Police Chase & Rampage at Vice Ocean Beach!.webm")
+FFMPEG = expand(_poc["ffmpeg"])
+EXE = expand(_poc["models"]["llama_server"])
+CTRL_MODEL = expand(_poc["models"]["controller"])
+PERC_MODEL = expand(_poc["models"]["perception"])
+PERC_MMPROJ = expand(_poc["models"]["perception_mmproj"])
+
+# ---- runtimes (inherited verbatim from validated PoC; NO optimization) ----
+CONTROLLER_RUNTIME = dict(_poc["controller_runtime"])
+PERCEPTION_RUNTIME = dict(_poc["perception_runtime"])
+
+# ---- declared budgets (PLAN.md v2 9) ----
+BUDGETS = {
+    "perception_sample_interval_s": 2.0,   # uniform deterministic coverage
+    "max_perception_frames": 400,          # hard cap on perception frames
+    "max_inspect_calls": 3,                # model-driven go-finer cap
+    "max_cumulative_inspected_seconds": 30.0,
+    "max_frames_per_inspect": 12,
+    "max_investigation_steps": 8,
+    "max_completion_tokens": 8192,
+    "max_wall_clock_seconds": 1800.0,
+    "controller_max_tokens_per_step": 2048,
+    "perception_max_tokens": 1536,
+    "short_form_cap_s": 180.0,             # renderer engineering limit (not creative)
+}
+
+# ---- resource safety (PoC pattern) ----
+SAFETY = dict(_poc["resource_safety"])
+
+# ---- output isolation ----
+EXPORT_DIR = ART / "_export"           # autonomous outputs
+DIAGNOSTIC_SUFFIX = "__ENGINEERING_DIAGNOSTIC__"  # fallback isolation (req 2)
+
+# ---- ports (sequential; never simultaneous) ----
+CTRL_PORT = 8099
+PERC_PORT = 8100
+HOST = "127.0.0.1"
+
+
+def export_dir(name="run"):
+    d = EXPORT_DIR / name
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def diagnostic_dir(name="run"):
+    d = EXPORT_DIR / (name + DIAGNOSTIC_SUFFIX)
+    d.mkdir(parents=True, exist_ok=True)
+    return d

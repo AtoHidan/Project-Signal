@@ -1,0 +1,176 @@
+"""Creative orchestrator: model-driven investigation + single-turn creative plan.
+
+PLAN.md v2 Corr 3/4/5, req 1. The model is the ONLY decision-maker for what to
+investigate (go-finer) and for the creative plan. There are NO silent retries
+and NO manual creative corrections: the first autonomous attempt is preserved in
+full (raw output + parse/validation result). An invalid action or plan is
+recorded and stops that phase; it is never silently retried.
+
+The MODEL CLIENT and the interval-inspection function are injectable so the
+orchestrator is testable offline without model inference.
+"""
+import json
+import re
+
+from . import config
+
+ACTION_RE = re.compile(r"\{.*\}", re.S)
+
+
+class ModelClient:
+    """Interface: chat(messages, max_tokens) -> {content, reasoning_content,
+    finish_reason, usage}."""
+
+    def chat(self, messages, max_tokens):
+        raise NotImplementedError
+
+
+def build_evidence_text(store, limit=400):
+    rows = store.query(limit=limit)
+    lines = []
+    for r in rows:
+        ts = r["timestamp_s"]
+        lines.append(f"[{ts}s][{r['modality']}/{r['kind']}][{r['confidence']}] {r['text']}")
+    return "\n".join(lines)
+
+
+def parse_action(content):
+    """Return (action_dict, error). Strict; no retry."""
+    m = ACTION_RE.search(content or "")
+    if not m:
+        return None, "no JSON object found"
+    try:
+        obj = json.loads(m.group(0))
+    except Exception as e:
+        return None, f"JSON parse error: {e}"
+    act = obj.get("action")
+    if act in ("done", "final"):
+        return obj, None
+    if act == "inspect_media":
+        iv = obj.get("interval")
+        if not (isinstance(iv, list) and len(iv) == 2):
+            return None, "inspect_media missing 'interval' [start,end]"
+        try:
+            s, e = float(iv[0]), float(iv[1])
+        except Exception:
+            return None, "interval not numeric"
+        if s < 0 or e <= s:
+            return None, "invalid interval"
+        obj["_interval"] = (s, e)
+        return obj, None
+    if act == "query_evidence":
+        if not obj.get("query"):
+            return None, "query_evidence missing 'query'"
+        return obj, None
+    return None, f"unknown action '{act}'"
+
+
+INVESTIGATION_TOOLS = """You may respond with EXACTLY ONE JSON object per turn:
+- {"action":"inspect_media","interval":[<start_s>,<end_s>],"focus":"<what to determine>"}
+- {"action":"query_evidence","query":"<text>"}
+- {"action":"done"}
+inspect_media performs NEW perception on the ORIGINAL media at the interval YOU choose (you decide; it is not chosen for you). Use it only when existing evidence is insufficient. When you have enough, output action=done."""
+
+
+def run_investigation(model, store, logger, evidence_text, inspect_fn, source, info,
+                      budget=None, max_steps=None):
+    """Model-driven investigation. Returns summary dict. No silent retries: an
+    invalid action is recorded and stops the loop. Zero inspections is logged as
+    a limitation (not fabricated)."""
+    budget = budget or config.BUDGETS
+    max_steps = max_steps or budget["max_investigation_steps"]
+    msgs = [{"role": "system", "content": "You investigate gameplay evidence to resolve uncertainty. You never invent details."},
+            {"role": "user", "content": f"{INVESTIGATION_TOOLS}\n\nEVIDENCE:\n{evidence_text}"}]
+    inspections = 0
+    inspected_seconds = 0.0
+    invalid = None
+    steps = 0
+    while steps < max_steps:
+        steps += 1
+        res = model.chat(msgs, budget["controller_max_tokens_per_step"])
+        content = res.get("content", "")
+        action, err = parse_action(content)
+        if action is None:
+            invalid = err
+            store.log_first_attempt(steps, "investigation", content, 0, err)
+            if logger:
+                logger.log("investigation_invalid", actor="model", step=steps, error=err,
+                           note="recorded; no silent retry")
+            break
+        act = action["action"]
+        if act in ("done", "final"):
+            if logger:
+                logger.log("investigation_done", actor="model", step=steps)
+            break
+        if act == "query_evidence":
+            q = action.get("query")
+            rows = store.query(text=q, limit=30)
+            store.log_investigation(steps, "query_evidence", {"query": q}, [r["id"] for r in rows], True)
+            summary = "\n".join(f"[{r['timestamp_s']}s][{r['modality']}/{r['kind']}] {r['text']}" for r in rows) or "(no matches)"
+            msgs.append({"role": "assistant", "content": content})
+            msgs.append({"role": "user", "content": f"TOOL RESULT (query_evidence):\n{summary}"})
+            continue
+        if act == "inspect_media":
+            s, e = action["_interval"]
+            if inspections >= budget["max_inspect_calls"] or inspected_seconds + (e - s) > budget["max_cumulative_inspected_seconds"]:
+                store.log_investigation(steps, "inspect_media", {"interval": [s, e]}, [], False, "budget limit")
+                msgs.append({"role": "assistant", "content": content})
+                msgs.append({"role": "user", "content": "TOOL REJECTED: inspect budget reached. Use query_evidence or done."})
+                continue
+            inspections += 1
+            inspected_seconds += (e - s)
+            # MODEL decision -> logged as go-finer (req 3 / Corr 5)
+            store.log_go_finer(steps, s, e, action.get("focus", ""), "model-elected finer investigation")
+            if logger:
+                logger.log("go_finer", actor="model", step=steps, interval=[s, e],
+                           focus=action.get("focus", ""))
+            ids = inspect_fn(s, e, action.get("focus", "")) or []
+            store.log_investigation(steps, "inspect_media", {"interval": [s, e]}, ids, True,
+                                    f"focus={action.get('focus','')}")
+            new_txt = "\n".join(f"[{r['timestamp_s']}s][{r['modality']}/{r['kind']}] {r['text']}"
+                                for r in store.query(limit=500) if r["id"] in ids) or "(no new observations)"
+            msgs.append({"role": "assistant", "content": content})
+            msgs.append({"role": "user", "content": f"TOOL RESULT (inspect_media NEW perception {s}-{e}s):\n{new_txt}"})
+            continue
+    if inspections == 0:
+        store.set_meta("investigation_zero", "1")
+        if logger:
+            logger.log("investigation_limitation", actor="engineering",
+                       note="model elected zero investigations; reported as limitation, not fabricated")
+    return {"steps": steps, "inspections": inspections, "inspected_seconds": inspected_seconds,
+            "invalid": invalid}
+
+
+CREATIVE_OBJECTIVE = ("Produce a grounded creative edit decision for the segment. Decide what is "
+                      "entertaining and how to present it. Do not fabricate events. Preserve uncertainty. "
+                      "Withholding a creative decision is valid.")
+OUTPUT_CONTRACT = """Output STRICT JSON only:
+{"concept":"<one-paragraph creative concept>","kind":"action|conversation|cinematic|general",
+ "spans":[{"start":<s>,"end":<e>,"speed":<0.75-1.0>,"replay":<bool>,"freeze":<0-2>,"zoom":<1-1.12>,"reason":"<why>"}],
+ "zoom":<1-1.12>,"focus_x":<0.15-0.85>,"reason":"<rationale>",
+ "audio_intent":"<music/sfx intent>","effects":["transition","visual","sfx"],
+ "model_evidence":{"concepts":["..."]}}
+Rules: spans must be in source chronological order; speed>1 is not allowed; only include fields you use."""
+
+
+def run_creative(model, store, logger, evidence_text, objective=None, output_contract=None):
+    """Single-turn creative plan. First attempt preserved in full; NO retry."""
+    objective = objective or CREATIVE_OBJECTIVE
+    output_contract = output_contract or OUTPUT_CONTRACT
+    msgs = [{"role": "system", "content": "You are a creative-reasoning analyst. You reason ONLY over provided grounded evidence."},
+            {"role": "user", "content": f"{objective}\n\n{output_contract}\n\nEVIDENCE:\n{evidence_text}"}]
+    res = model.chat(msgs, config.BUDGETS["controller_max_tokens_per_step"])
+    raw = res.get("content", "")
+    parsed, err = parse_action(raw) if raw.strip().startswith("{") else (None, "not a JSON object")
+    if parsed is None:
+        # try direct JSON parse of full content
+        try:
+            parsed = json.loads(raw)
+            err = None
+        except Exception:
+            parsed = None
+    store.log_first_attempt(1, "creative", raw, 1 if parsed is not None else 0, err)
+    if logger:
+        logger.log("creative_first_attempt", actor="model", parsed_ok=parsed is not None,
+                   error=err, chars=len(raw))
+    return parsed, (parsed is not None), raw

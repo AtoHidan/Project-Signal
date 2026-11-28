@@ -1,0 +1,216 @@
+"""End-to-end benchmark runner (EXECUTION GATED).
+
+Running ``python run_benchmark.py`` WITHOUT ``--execute`` is a no-op that prints
+the gate. The full creative benchmark (real model inference + render) runs only
+with ``--execute`` AND after research-director approval + Aristotle sign-off.
+
+Real clients (GPT-OSS controller, Qwen3-VL perception) load sequentially; models
+are never loaded simultaneously. No controller optimization.
+"""
+import json
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+from . import config, perception, orchestrator, translator, render_wrapper, evaluate
+from .logger import Logger, ResourceSampler
+from .store import Store
+
+
+# ---------------- real model clients (sequential; Vulkan) ----------------
+def _wait_health(port, proc, timeout=240):
+    for _ in range(timeout):
+        try:
+            with urllib.request.urlopen(f"http://{config.HOST}:{port}/health", timeout=3) as r:
+                if json.loads(r.read().decode()).get("status") == "ok":
+                    return True
+        except Exception:
+            pass
+        if proc.poll() is not None:
+            return False
+        time.sleep(1)
+    return False
+
+
+def _spawn(cmd, logpath):
+    log = open(logpath, "w", encoding="utf-8")
+    return subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT), log
+
+
+def _stop(proc, log):
+    try:
+        proc.terminate(); proc.wait(timeout=20)
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+    try:
+        log.close()
+    except Exception:
+        pass
+    time.sleep(2)
+
+
+def _post(port, messages, max_tokens):
+    body = json.dumps({"messages": messages, "max_tokens": max_tokens,
+                       "temperature": config.CONTROLLER_RUNTIME["temperature"],
+                       "seed": config.CONTROLLER_RUNTIME["seed"], "stream": False}).encode()
+    req = urllib.request.Request(f"http://{config.HOST}:{port}/v1/chat/completions", data=body,
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=900) as r:
+        data = json.loads(r.read().decode())
+    ch = data["choices"][0]
+    return {"content": ch["message"].get("content", "") or "",
+            "reasoning_content": ch["message"].get("reasoning_content", "") or "",
+            "finish_reason": ch.get("finish_reason"), "usage": data.get("usage", {})}
+
+
+class GptOssClient(orchestrator.ModelClient):
+    def __init__(self, workdir):
+        self.workdir = Path(workdir)
+        self.proc = None
+        self.log = None
+
+    def __enter__(self):
+        rt = config.CONTROLLER_RUNTIME
+        cmd = [config.EXE, "-m", config.CTRL_MODEL, "--ctx-size", str(rt["ctx"]), "--jinja",
+               "-fa", "off", "-b", "2048", "-ub", "512", "-ngl", "99",
+               "--n-cpu-moe", str(rt["n_cpu_moe"]), "-ctk", "f16", "-ctv", "f16", "-np", "1",
+               "--reasoning-effort", rt["reasoning_effort"],
+               "--host", config.HOST, "--port", str(config.CTRL_PORT)]
+        self.proc, self.log = _spawn(cmd, self.workdir / "controller.log")
+        if not _wait_health(config.CTRL_PORT, self.proc):
+            raise RuntimeError("controller failed to start")
+        return self
+
+    def __exit__(self, *exc):
+        if self.proc:
+            _stop(self.proc, self.log)
+
+    def chat(self, messages, max_tokens):
+        return _post(config.CTRL_PORT, messages, max_tokens)
+
+
+class Qwen3VLClient(perception.PerceptionClient):
+    def __init__(self, workdir):
+        self.workdir = Path(workdir)
+        self.proc = None
+        self.log = None
+
+    def __enter__(self):
+        rt = config.PERCEPTION_RUNTIME
+        cmd = [config.EXE, "-m", config.PERC_MODEL, "--mmproj", config.PERC_MMPROJ,
+               "-c", str(rt["ctx"]), "-ngl", "99", "--device", "Vulkan0",
+               "--host", config.HOST, "--port", str(config.PERC_PORT), "--parallel", "1",
+               "-t", str(rt["threads"]), "--cache-ram", "0", "--no-cache-prompt",
+               "--ctx-checkpoints", "0", "--image-min-tokens", str(rt["image_min_tokens"]),
+               "--image-max-tokens", str(rt["image_max_tokens"]),
+               "--video-fps", str(rt["video_fps"]),
+               "--video-ffmpeg-dir", str(Path(config.FFMPEG).parent)]
+        self.proc, self.log = _spawn(cmd, self.workdir / "perception.log")
+        if not _wait_health(config.PERC_PORT, self.proc):
+            raise RuntimeError("perception server failed to start")
+        return self
+
+    def __exit__(self, *exc):
+        if self.proc:
+            _stop(self.proc, self.log)
+
+    def perceive(self, frames, transcript_text=""):
+        import base64
+        content = []
+        for t, fp in frames:
+            content.append({"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(open(fp, "rb").read()).decode()}})
+        content.append({"type": "text", "text": perception.__dict__.get("_CONTRACT", "Analyze frames; output strict JSON with directly_observed/inferences/uncertainties/transcript_alignment.")})
+        res = _post(config.PERC_PORT, [{"role": "user", "content": content}], config.BUDGETS["perception_max_tokens"])
+        import re
+        m = re.search(r"\{.*\}", res["content"], re.S)
+        if m:
+            try:
+                return json.loads(m.group(0))
+            except Exception:
+                pass
+        return {"directly_observed": [res["content"]]}
+
+
+class _Control:
+    def __init__(self):
+        self.destination = None
+
+    def status(self, msg, frac=None):
+        print(f"[{frac}] {msg}" if frac is not None else msg)
+
+    def gate(self, proc):
+        pass
+
+
+def main():
+    if "--execute" not in sys.argv:
+        print("GATED: full creative benchmark requires --execute AND research-director approval + Aristotle sign-off.")
+        return
+    out = config.export_dir("run")
+    store = Store(out / "store.sqlite")
+    logger = Logger(out / "decisions.jsonl")
+    sampler = ResourceSampler(); sampler.start()
+    control = _Control(); control.destination = str(out)
+    try:
+        from signal_studio.media import probe
+        info = probe(config.SOURCE_MEDIA)
+        store.set_meta("source_info", json.dumps({k: info[k] for k in ("duration", "width", "height", "fps", "codec")}))
+        logger.log("setup", actor="engineering", source=config.SOURCE_MEDIA, info={k: info[k] for k in ("duration", "width", "height", "fps")})
+
+        with Qwen3VLClient(out) as perc:
+            n = perception.perception_pass(config.SOURCE_MEDIA, info, store, logger, perc,
+                                           out_dir=out / "perception")
+            logger.log("perception_pass", actor="model", rows=n)
+            evidence_text = orchestrator.build_evidence_text(store)
+
+            # model-driven investigation (genuine new perception on model intervals)
+            def real_inspect(s, e, focus):
+                frames = perception.extract_uniform_frames(config.SOURCE_MEDIA, (e - s) + 4, 0.5,
+                                                           config.BUDGETS["max_frames_per_inspect"],
+                                                           out / "inspect_frames")
+                parsed = perc.perceive(frames, "")
+                ids = []
+                cfg = {"model": "Qwen3VL-8B", "interval": [s, e], "focus": focus}
+                for x in parsed.get("directly_observed", []) or []:
+                    ids.append(store.add_evidence(config.SOURCE_MEDIA, s, "visual", "observation", x, "directly supported", "Qwen3VL-8B", cfg, "inspect_media"))
+                for x in parsed.get("inferences", []) or []:
+                    ids.append(store.add_evidence(config.SOURCE_MEDIA, s, "visual", "inference", x, "inferred", "Qwen3VL-8B", cfg, "inspect_media"))
+                return ids
+
+            with GptOssClient(out) as model:
+                inv = orchestrator.run_investigation(model, store, logger,
+                                                     orchestrator.build_evidence_text(store),
+                                                     real_inspect, config.SOURCE_MEDIA, info)
+                logger.log("investigation", actor="model", **inv)
+                model_json, ok, raw = orchestrator.run_creative(model, store, logger,
+                                                                orchestrator.build_evidence_text(store))
+        candidate = options = None
+        auto = {"ok": False, "rendered": None, "reason": "no model plan"}
+        model_spans = []
+        if ok and model_json:
+            candidate, options, tok, conflicts = translator.translate(model_json, 0.0, info["duration"], store, logger)
+            model_spans = (candidate or {}).get("plan", {}).get("spans", []) if candidate else []
+            if tok:
+                auto = render_wrapper.autonomous_render(config.SOURCE_MEDIA, info, candidate, [], options,
+                                                        out, control, store, logger)
+            else:
+                store.log_first_attempt(1, "autonomous_render", raw, 0, "translation failed; preserved")
+        rendered = auto.get("rendered")
+        axes = evaluate.score_axes(store, {"model_spans": model_spans}, rendered, auto, baseline_available=False)
+        report = {"axes": axes, "autonomous": auto, "conflicts": store.conflicts(),
+                  "go_finer": store.go_finer(), "first_attempts": store.first_attempts(),
+                  "resources": {"peak_vram": sampler.peak_vram, "peak_ram_used": sampler.peak_ram_used}}
+        (out / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+        print(json.dumps({"autonomous_ok": auto["ok"], "axes": {k: v["score"] for k, v in axes.items()}}, indent=2))
+    finally:
+        sampler.stop = True; sampler.join(timeout=5)
+        store.close()
+
+
+if __name__ == "__main__":
+    main()
