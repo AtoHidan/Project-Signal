@@ -8,6 +8,7 @@ Real clients (GPT-OSS controller, Qwen3-VL perception) load sequentially; models
 are never loaded simultaneously. No controller optimization.
 """
 import json
+import os
 import subprocess
 import sys
 import time
@@ -149,17 +150,49 @@ class _Control:
         pass
 
 
+class _LazyPerception(perception.PerceptionClient):
+    """Loads Qwen3-VL only if the model actually elects go-finer inspection.
+    When the base perception cache is complete, the base pass makes NO perceive
+    call, so Qwen is never loaded (no additional Qwen perception pass)."""
+
+    def __init__(self, workdir, active):
+        self.workdir = workdir
+        self.active = active
+        self._ctx = None
+        self._client = None
+
+    def _ensure(self):
+        if self._client is None:
+            self._ctx = Qwen3VLClient(self.workdir)
+            self._client = self._ctx.__enter__()
+            self.active["proc"] = self._client.proc
+        return self._client
+
+    def perceive(self, frames, transcript_text="", frame_times=None):
+        return self._ensure().perceive(frames, transcript_text, frame_times)
+
+    def close(self):
+        if self._ctx is not None:
+            try:
+                self._ctx.__exit__(None, None, None)
+            finally:
+                self._ctx = None
+                self._client = None
+                self.active["proc"] = None
+
+
 def main():
     if "--execute" not in sys.argv:
         print("GATED: full creative benchmark requires --execute AND research-director approval + Aristotle sign-off.")
         return
     from . import safety
-    out = config.export_dir("run")
+    out = config.export_dir(os.environ.get("SIGNAL_RUN_NAME", "run"))
     store = Store(out / "store.sqlite")
     logger = Logger(out / "decisions.jsonl", echo=True)
     sampler = ResourceSampler(gpu_total_bytes=config.SAFETY.get("gpu_total_bytes"))
     sampler.start()
     active = {"proc": None}
+    perc = _LazyPerception(out, active)
     safety_ctrl = safety.SafetyController(config.SAFETY, abort_proc=lambda: active["proc"],
                                           logger=logger, interval=2.0)
     control = _Control(); control.destination = str(out)
@@ -171,38 +204,36 @@ def main():
         logger.log("setup", actor="engineering", source=config.SOURCE_MEDIA, info={k: info[k] for k in ("duration", "width", "height", "fps")})
 
         safety.set_phase("perception")
-        with Qwen3VLClient(out) as perc:
-            active["proc"] = perc.proc
-            n = perception.perception_pass(config.SOURCE_MEDIA, info, store, logger, perc,
-                                           out_dir=out / "perception")
-            logger.log("perception_pass", actor="model", rows=n)
-            evidence_text = orchestrator.build_evidence_text(store)
+        n = perception.perception_pass(config.SOURCE_MEDIA, info, store, logger, perc,
+                                       out_dir=out / "perception")
+        logger.log("perception_pass", actor="model", rows=n)
+        evidence_text = orchestrator.build_evidence_text(store)
 
-            # model-driven investigation (genuine new perception on model intervals)
-            def real_inspect(s, e, focus):
-                frames = perception.extract_uniform_frames(config.SOURCE_MEDIA, (e - s) + 4, 0.5,
-                                                           config.BUDGETS["max_frames_per_inspect"],
-                                                           out / "inspect_frames")
-                parsed = perc.perceive(frames, "")
-                ids = []
-                cfg = {"model": "Qwen3-VL-8B", "interval": [s, e], "focus": focus}
-                for x in parsed.get("directly_observed", []) or []:
-                    ids.append(store.add_evidence(config.SOURCE_MEDIA, s, "visual", "observation", perception._as_text(x), "directly supported", "Qwen3-VL-8B", cfg, "inspect_media"))
-                for x in parsed.get("inferences", []) or []:
-                    ids.append(store.add_evidence(config.SOURCE_MEDIA, s, "visual", "inference", perception._as_text(x), "inferred", "Qwen3-VL-8B", cfg, "inspect_media"))
-                return ids
+        # model-driven investigation (genuine new perception on model intervals)
+        def real_inspect(s, e, focus):
+            frames = perception.extract_uniform_frames(config.SOURCE_MEDIA, (e - s) + 4, 0.5,
+                                                       config.BUDGETS["max_frames_per_inspect"],
+                                                       out / "inspect_frames")
+            parsed = perc.perceive(frames, "")
+            ids = []
+            cfg = {"model": "Qwen3-VL-8B", "interval": [s, e], "focus": focus}
+            for x in parsed.get("directly_observed", []) or []:
+                ids.append(store.add_evidence(config.SOURCE_MEDIA, s, "visual", "observation", perception._as_text(x), "directly supported", "Qwen3-VL-8B", cfg, "inspect_media"))
+            for x in parsed.get("inferences", []) or []:
+                ids.append(store.add_evidence(config.SOURCE_MEDIA, s, "visual", "inference", perception._as_text(x), "inferred", "Qwen3-VL-8B", cfg, "inspect_media"))
+            return ids
 
-            safety.set_phase("investigation")
-            with GptOssClient(out) as model:
-                active["proc"] = model.proc
-                inv = orchestrator.run_investigation(model, store, logger,
-                                                     orchestrator.build_evidence_text(store),
-                                                     real_inspect, config.SOURCE_MEDIA, info)
-                logger.log("investigation", actor="model", **inv)
-                safety.set_phase("creative")
-                model_json, ok, raw = orchestrator.run_creative(model, store, logger,
-                                                                orchestrator.build_evidence_text(store))
-                active["proc"] = None
+        safety.set_phase("investigation")
+        with GptOssClient(out) as model:
+            active["proc"] = model.proc
+            inv = orchestrator.run_investigation(model, store, logger,
+                                                 orchestrator.build_evidence_text(store),
+                                                 real_inspect, config.SOURCE_MEDIA, info)
+            logger.log("investigation", actor="model", **inv)
+            safety.set_phase("creative")
+            model_json, ok, raw = orchestrator.run_creative(model, store, logger,
+                                                            orchestrator.build_evidence_text(store))
+            active["proc"] = None
         candidate = options = None
         auto = {"ok": False, "rendered": None, "reason": "no model plan"}
         model_spans = []
@@ -228,6 +259,7 @@ def main():
         (out / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
         print(json.dumps({"autonomous_ok": auto["ok"], "axes": {k: v["score"] for k, v in axes.items()}}, indent=2))
     finally:
+        perc.close()
         safety_ctrl.stop()
         sampler.stop = True; sampler.join(timeout=5)
         store.close()
