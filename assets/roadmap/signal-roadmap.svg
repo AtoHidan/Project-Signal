@@ -1,0 +1,186 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1920" viewBox="0 0 1400 1920" role="img" aria-label="PROJECT SIGNAL development roadmap — sixteen milestones grouped into seven phases with maturity states">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#15152A"/><stop offset="1" stop-color="#1A1A2E"/>
+    </linearGradient>
+    <linearGradient id="phasebar" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#4C1D95"/><stop offset="0.5" stop-color="#6B21A8"/><stop offset="1" stop-color="#2D1B4E"/>
+    </linearGradient>
+    <linearGradient id="titleRule" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#6B21A8"/><stop offset="0.5" stop-color="#BD6BFF"/><stop offset="1" stop-color="#6B21A8" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1400" height="1920" fill="url(#bg)"/>
+
+  <!-- Title -->
+  <text x="40" y="64" font-family="'Segoe UI',system-ui,sans-serif" font-size="34" font-weight="700" letter-spacing="3" fill="#E8E8E8">SIGNAL DEVELOPMENT ROADMAP</text>
+  <rect x="40" y="80" width="560" height="3" fill="url(#titleRule)"/>
+  <text x="40" y="112" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" fill="#9b96b8">From local capture to an autonomous creative director — grouped into phases, not a flat checklist.</text>
+
+  <!-- Legend -->
+  <g font-family="'Segoe UI',system-ui,sans-serif" font-size="13" fill="#C0C0C0">
+    <g transform="translate(40,150)"><circle cx="6" cy="0" r="6" fill="#34D399"/><text x="20" y="5">Owner verified</text></g>
+    <g transform="translate(205,150)"><circle cx="6" cy="0" r="6" fill="#38BDF8"/><text x="20" y="5">Validated</text></g>
+    <g transform="translate(345,150)"><circle cx="6" cy="0" r="6" fill="#FBBF24"/><text x="20" y="5">Validated with conditions</text></g>
+    <g transform="translate(585,150)"><circle cx="6" cy="0" r="6" fill="#BD6BFF"/><text x="20" y="5">Research promising</text></g>
+    <g transform="translate(775,150)"><circle cx="6" cy="0" r="6" fill="#FB7185"/><text x="20" y="5">Current research priority</text></g>
+    <g transform="translate(1030,150)"><circle cx="6" cy="0" r="6" fill="#94A3B8"/><text x="20" y="5">Planned</text></g>
+    <g transform="translate(1165,150)"><circle cx="6" cy="0" r="6" fill="#5B6478"/><text x="20" y="5">Deferred</text></g>
+  </g>
+
+  <!-- ===== Phase I ===== -->
+  <rect x="40" y="230" width="1320" height="44" rx="8" fill="url(#phasebar)"/>
+  <text x="60" y="258" font-family="'Segoe UI',system-ui,sans-serif" font-size="17" font-weight="700" fill="#E8E8E8">PHASE I · FOUNDATION</text>
+  <text x="1340" y="258" text-anchor="end" font-family="'Segoe UI',system-ui,sans-serif" font-size="13" fill="#C9B6E8">Application development</text>
+
+  <g transform="translate(40,286)">
+    <rect width="315" height="150" rx="10" fill="#20203A" stroke="#2E2A4D"/>
+    <rect x="16" y="16" width="150" height="24" rx="12" fill="#0f2a22"/><circle cx="30" cy="28" r="5" fill="#34D399"/><text x="42" y="33" font-family="'Segoe UI',system-ui,sans-serif" font-size="12" fill="#7fe0c0">Owner verified</text>
+    <text x="16" y="78" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#E8E8E8">Foundation &amp;</text>
+    <text x="16" y="100" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#E8E8E8">Application</text>
+    <text x="16" y="128" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#9b96b8">Desktop shell, capture core</text>
+  </g>
+
+  <!-- ===== Phase II ===== -->
+  <rect x="40" y="470" width="1320" height="44" rx="8" fill="url(#phasebar)"/>
+  <text x="60" y="496" font-family="'Segoe UI',system-ui,sans-serif" font-size="17" font-weight="700" fill="#E8E8E8">PHASE II · NATIVE MEDIA</text>
+  <text x="1340" y="496" text-anchor="end" font-family="'Segoe UI',system-ui,sans-serif" font-size="13" fill="#C9B6E8">Capture &amp; accelerated playback</text>
+
+  <g transform="translate(40,526)">
+    <rect width="315" height="150" rx="10" fill="#20203A" stroke="#2E2A4D"/>
+    <rect x="16" y="16" width="210" height="24" rx="12" fill="#1c2b3a"/><circle cx="30" cy="28" r="5" fill="#FBBF24"/><text x="42" y="33" font-family="'Segoe UI',system-ui,sans-serif" font-size="12" fill="#fcd980">Validated with conditions</text>
+    <text x="16" y="78" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#E8E8E8">Native Capture &amp;</text>
+    <text x="16" y="100" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#E8E8E8">Playback</text>
+    <text x="16" y="128" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#9b96b8">OBS hook verified · native boundary proposed</text>
+  </g>
+  <g transform="translate(375,526)">
+    <rect width="315" height="150" rx="10" fill="#20203A" stroke="#2E2A4D"/>
+    <rect x="16" y="16" width="150" height="24" rx="12" fill="#0f2a22"/><circle cx="30" cy="28" r="5" fill="#34D399"/><text x="42" y="33" font-family="'Segoe UI',system-ui,sans-serif" font-size="12" fill="#7fe0c0">Owner verified</text>
+    <text x="16" y="78" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#E8E8E8">Gameplay</text>
+    <text x="16" y="100" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#E8E8E8">Recognition</text>
+    <text x="16" y="128" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#9b96b8">No injection · session lifecycle</text>
+  </g>
+
+  <!-- ===== Phase III ===== -->
+  <rect x="40" y="710" width="1320" height="44" rx="8" fill="url(#phasebar)"/>
+  <text x="60" y="736" font-family="'Segoe UI',system-ui,sans-serif" font-size="17" font-weight="700" fill="#E8E8E8">PHASE III · COLLABORATION &amp; PLATFORM</text>
+  <text x="1340" y="736" text-anchor="end" font-family="'Segoe UI',system-ui,sans-serif" font-size="13" fill="#C9B6E8">Cross-platform foundations</text>
+
+  <g transform="translate(40,766)">
+    <rect width="315" height="150" rx="10" fill="#20203A" stroke="#2E2A4D"/>
+    <rect x="16" y="16" width="120" height="24" rx="12" fill="#122a3a"/><circle cx="30" cy="28" r="5" fill="#38BDF8"/><text x="42" y="33" font-family="'Segoe UI',system-ui,sans-serif" font-size="12" fill="#9bd4f5">Validated</text>
+    <text x="16" y="78" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#E8E8E8">Collaboration &amp;</text>
+    <text x="16" y="100" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#E8E8E8">Cross-Platform</text>
+    <text x="16" y="128" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#9b96b8">Ubuntu x86_64 CI green · others unverified</text>
+  </g>
+
+  <!-- ===== Phase IV ===== -->
+  <rect x="40" y="950" width="1320" height="44" rx="8" fill="url(#phasebar)"/>
+  <text x="60" y="976" font-family="'Segoe UI',system-ui,sans-serif" font-size="17" font-weight="700" fill="#E8E8E8">PHASE IV · DEVELOPMENT INFRASTRUCTURE</text>
+  <text x="1340" y="976" text-anchor="end" font-family="'Segoe UI',system-ui,sans-serif" font-size="13" fill="#C9B6E8">Tooling &amp; oversight</text>
+
+  <g transform="translate(40,1006)">
+    <rect width="315" height="150" rx="10" fill="#20203A" stroke="#2E2A4D"/>
+    <rect x="16" y="16" width="210" height="24" rx="12" fill="#1c2b3a"/><circle cx="30" cy="28" r="5" fill="#FBBF24"/><text x="42" y="33" font-family="'Segoe UI',system-ui,sans-serif" font-size="12" fill="#fcd980">Validated with conditions</text>
+    <text x="16" y="78" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#E8E8E8">MCP &amp; Supervisor</text>
+    <text x="16" y="100" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#E8E8E8">Infrastructure</text>
+    <text x="16" y="128" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#9b96b8">Native MCP confirmed · Linux CI pending</text>
+  </g>
+
+  <!-- ===== Phase V ===== -->
+  <rect x="40" y="1190" width="1320" height="44" rx="8" fill="url(#phasebar)"/>
+  <text x="60" y="1216" font-family="'Segoe UI',system-ui,sans-serif" font-size="17" font-weight="700" fill="#E8E8E8">PHASE V · CREATIVE INTELLIGENCE RESEARCH</text>
+  <text x="1340" y="1216" text-anchor="end" font-family="'Segoe UI',system-ui,sans-serif" font-size="13" fill="#C9B6E8">Evidence, reasoning, reassessment</text>
+
+  <g transform="translate(40,1246)">
+    <rect width="315" height="150" rx="10" fill="#20203A" stroke="#2E2A4D"/>
+    <rect x="16" y="16" width="190" height="24" rx="12" fill="#241a3a"/><circle cx="30" cy="28" r="5" fill="#BD6BFF"/><text x="42" y="33" font-family="'Segoe UI',system-ui,sans-serif" font-size="12" fill="#d9b3ff">Research promising</text>
+    <text x="16" y="78" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#E8E8E8">Multimodal Evidence</text>
+    <text x="16" y="100" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#E8E8E8">&amp; Reasoning</text>
+    <text x="16" y="128" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#9b96b8">OCR · scene · audio · narrative</text>
+  </g>
+  <g transform="translate(375,1246)">
+    <rect width="315" height="150" rx="10" fill="#20203A" stroke="#2E2A4D"/>
+    <rect x="16" y="16" width="210" height="24" rx="12" fill="#1c2b3a"/><circle cx="30" cy="28" r="5" fill="#FBBF24"/><text x="42" y="33" font-family="'Segoe UI',system-ui,sans-serif" font-size="12" fill="#fcd980">Validated with conditions</text>
+    <text x="16" y="78" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#E8E8E8">GPT-OSS 20B</text>
+    <text x="16" y="100" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#E8E8E8">Evaluation</text>
+    <text x="16" y="128" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#9b96b8">Approved with conditions · Task 5</text>
+  </g>
+  <g transform="translate(710,1246)">
+    <rect width="315" height="150" rx="10" fill="#2a1830" stroke="#7a2f4a"/>
+    <rect x="16" y="16" width="230" height="24" rx="12" fill="#3a1420"/><circle cx="30" cy="28" r="5" fill="#FB7185"/><text x="42" y="33" font-family="'Segoe UI',system-ui,sans-serif" font-size="12" fill="#ff9fb0">Current research priority</text>
+    <text x="16" y="78" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#E8E8E8">Maximum-Capability</text>
+    <text x="16" y="100" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#E8E8E8">Pipeline Reassessment</text>
+    <text x="16" y="128" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#9b96b8">NEXT · source-code investigation</text>
+  </g>
+
+  <!-- ===== Phase VI ===== -->
+  <rect x="40" y="1430" width="1320" height="44" rx="8" fill="url(#phasebar)"/>
+  <text x="60" y="1456" font-family="'Segoe UI',system-ui,sans-serif" font-size="17" font-weight="700" fill="#E8E8E8">PHASE VI · NEXT-GENERATION PIPELINE</text>
+  <text x="1340" y="1456" text-anchor="end" font-family="'Segoe UI',system-ui,sans-serif" font-size="13" fill="#C9B6E8">Proposed architecture</text>
+
+  <g transform="translate(40,1486)">
+    <rect width="315" height="150" rx="10" fill="#1c1c30" stroke="#2E2A4D"/>
+    <rect x="16" y="16" width="120" height="24" rx="12" fill="#20202e"/><circle cx="30" cy="28" r="5" fill="#94A3B8"/><text x="42" y="33" font-family="'Segoe UI',system-ui,sans-serif" font-size="12" fill="#b8c0d0">Planned</text>
+    <text x="16" y="78" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#C9C4DA">Next-Gen Audiovisual</text>
+    <text x="16" y="100" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#C9C4DA">Understanding</text>
+    <text x="16" y="128" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#7d7896">Proposed perception layer</text>
+  </g>
+  <g transform="translate(375,1486)">
+    <rect width="315" height="150" rx="10" fill="#1c1c30" stroke="#2E2A4D"/>
+    <rect x="16" y="16" width="120" height="24" rx="12" fill="#20202e"/><circle cx="30" cy="28" r="5" fill="#94A3B8"/><text x="42" y="33" font-family="'Segoe UI',system-ui,sans-serif" font-size="12" fill="#b8c0d0">Planned</text>
+    <text x="16" y="78" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#C9C4DA">Contextual Memory</text>
+    <text x="16" y="100" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#C9C4DA">&amp; Active Retrieval</text>
+    <text x="16" y="128" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#7d7896">Persistent evidence store</text>
+  </g>
+  <g transform="translate(710,1486)">
+    <rect width="315" height="150" rx="10" fill="#1c1c30" stroke="#2E2A4D"/>
+    <rect x="16" y="16" width="120" height="24" rx="12" fill="#20202e"/><circle cx="30" cy="28" r="5" fill="#94A3B8"/><text x="42" y="33" font-family="'Segoe UI',system-ui,sans-serif" font-size="12" fill="#b8c0d0">Planned</text>
+    <text x="16" y="78" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#C9C4DA">Reference &amp; Learned</text>
+    <text x="16" y="100" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#C9C4DA">Creativity</text>
+    <text x="16" y="128" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#7d7896">Style learning from references</text>
+  </g>
+  <g transform="translate(1045,1486)">
+    <rect width="315" height="150" rx="10" fill="#1c1c30" stroke="#2E2A4D"/>
+    <rect x="16" y="16" width="120" height="24" rx="12" fill="#20202e"/><circle cx="30" cy="28" r="5" fill="#94A3B8"/><text x="42" y="33" font-family="'Segoe UI',system-ui,sans-serif" font-size="12" fill="#b8c0d0">Planned</text>
+    <text x="16" y="78" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#C9C4DA">Autonomous</text>
+    <text x="16" y="100" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#C9C4DA">Creative Director</text>
+    <text x="16" y="128" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#7d7896">Goal-driven edit decisions</text>
+  </g>
+
+  <!-- ===== Phase VII ===== -->
+  <rect x="40" y="1670" width="1320" height="44" rx="8" fill="url(#phasebar)"/>
+  <text x="60" y="1696" font-family="'Segoe UI',system-ui,sans-serif" font-size="17" font-weight="700" fill="#E8E8E8">PHASE VII · PRODUCTION &amp; MATURITY</text>
+  <text x="1340" y="1696" text-anchor="end" font-family="'Segoe UI',system-ui,sans-serif" font-size="13" fill="#C9B6E8">Editing, QA, publishing, distribution</text>
+
+  <g transform="translate(40,1726)">
+    <rect width="315" height="150" rx="10" fill="#1c1c30" stroke="#2E2A4D"/>
+    <rect x="16" y="16" width="120" height="24" rx="12" fill="#20202e"/><circle cx="30" cy="28" r="5" fill="#94A3B8"/><text x="42" y="33" font-family="'Segoe UI',system-ui,sans-serif" font-size="12" fill="#b8c0d0">Planned</text>
+    <text x="16" y="78" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#C9C4DA">Native Editing</text>
+    <text x="16" y="100" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#C9C4DA">&amp; Quality Assurance</text>
+    <text x="16" y="128" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#7d7896">Deterministic render + QC gates</text>
+  </g>
+  <g transform="translate(375,1726)">
+    <rect width="315" height="150" rx="10" fill="#191926" stroke="#2A2740"/>
+    <rect x="16" y="16" width="120" height="24" rx="12" fill="#1c1c28"/><circle cx="30" cy="28" r="5" fill="#5B6478"/><text x="42" y="33" font-family="'Segoe UI',system-ui,sans-serif" font-size="12" fill="#8a90a2">Deferred</text>
+    <text x="16" y="78" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#9a95ac">Autonomous Content</text>
+    <text x="16" y="100" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#9a95ac">Production</text>
+    <text x="16" y="128" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#6d6884">End-to-end automation</text>
+  </g>
+  <g transform="translate(710,1726)">
+    <rect width="315" height="150" rx="10" fill="#191926" stroke="#2A2740"/>
+    <rect x="16" y="16" width="120" height="24" rx="12" fill="#1c1c28"/><circle cx="30" cy="28" r="5" fill="#5B6478"/><text x="42" y="33" font-family="'Segoe UI',system-ui,sans-serif" font-size="12" fill="#8a90a2">Deferred</text>
+    <text x="16" y="78" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#9a95ac">Publishing,</text>
+    <text x="16" y="100" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#9a95ac">Analytics &amp; Feedback</text>
+    <text x="16" y="128" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#6d6884">Closed-loop improvement</text>
+  </g>
+  <g transform="translate(1045,1726)">
+    <rect width="315" height="150" rx="10" fill="#191926" stroke="#2A2740"/>
+    <rect x="16" y="16" width="120" height="24" rx="12" fill="#1c1c28"/><circle cx="30" cy="28" r="5" fill="#5B6478"/><text x="42" y="33" font-family="'Segoe UI',system-ui,sans-serif" font-size="12" fill="#8a90a2">Deferred</text>
+    <text x="16" y="78" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#9a95ac">Standalone</text>
+    <text x="16" y="100" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#9a95ac">Distribution</text>
+    <text x="16" y="128" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#6d6884">Long-term product maturity</text>
+  </g>
+
+  <text x="40" y="1906" font-family="'Segoe UI',system-ui,sans-serif" font-size="12" fill="#6d6884">Maturity states reflect current evidence only. No completion percentages, release dates, or performance guarantees are implied. Experimental capabilities are not production-ready.</text>
+</svg>

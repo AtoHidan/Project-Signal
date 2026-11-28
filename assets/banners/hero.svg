@@ -1,13 +1,56 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400" viewBox="0 0 1200 400">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420" role="img" aria-label="PROJECT SIGNAL — local AI gaming content studio">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="#1A1A2E"/>
+      <stop stop-color="#15152A"/>
+      <stop offset="0.55" stop-color="#1A1A2E"/>
       <stop offset="1" stop-color="#2D1B4E"/>
     </linearGradient>
+    <linearGradient id="silver" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#ffffff"/>
+      <stop offset="0.4" stop-color="#d7d5e2"/>
+      <stop offset="0.65" stop-color="#777382"/>
+      <stop offset="0.86" stop-color="#eeeaf8"/>
+      <stop offset="1" stop-color="#aa60f5"/>
+    </linearGradient>
+    <linearGradient id="violet" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#f6eaff"/>
+      <stop offset="0.5" stop-color="#bd6bff"/>
+      <stop offset="1" stop-color="#6c25cb"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#6B21A8" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#BD6BFF" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#6B21A8" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="rule" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#6B21A8"/>
+      <stop offset="0.5" stop-color="#BD6BFF"/>
+      <stop offset="1" stop-color="#6B21A8" stop-opacity="0"/>
+    </linearGradient>
   </defs>
-  <rect width="1200" height="400" fill="url(#bg)"/>
-  <image href="../brand/signal-mark.svg" x="100" y="100" width="200" height="200"/>
-  <text x="340" y="180" font-family="Segoe UI, system-ui, sans-serif" font-size="72" font-weight="bold" fill="#C0C0C0">SIGNAL</text>
-  <text x="340" y="240" font-family="Segoe UI, system-ui, sans-serif" font-size="28" fill="#BD6BFF">Play more. Edit less.</text>
-  <text x="340" y="290" font-family="Segoe UI, system-ui, sans-serif" font-size="18" fill="#E8E8E8">Local AI-powered gaming content studio</text>
+
+  <rect width="1200" height="420" fill="url(#bg)"/>
+
+  <!-- subtle waveform motif -->
+  <path d="M0 330 h120 l16-12 14 26 18-52 16 70 18-48 14 28 12-20 14 10 h120 l16-12 14 26 18-52 16 70 18-48 14 28 12-20 14 10 h120 l16-12 14 26 18-52 16 70 18-48 14 28 12-20 14 10 h120"
+        fill="none" stroke="url(#wave)" stroke-width="3" stroke-linejoin="miter" opacity="0.7"/>
+
+  <!-- canonical SIGNAL mark (inlined, not redesigned) -->
+  <g transform="translate(96,110) scale(0.78)">
+    <path d="M13 137h54l15-11 13 23 17-47 15 63 16-44 13 26 11-18 12 8h64" fill="none" stroke="url(#violet)" stroke-width="7" stroke-linejoin="miter"/>
+    <path d="M224 25 188 75 91 107 165 148Q183 160 166 184L33 232 68 180 134 159 64 121Q47 112 61 88Z" fill="url(#silver)" stroke="#f2eafa" stroke-width="2"/>
+    <path d="m33 232 35-52 66-21 32 25Z" fill="url(#violet)" opacity=".8"/>
+    <path d="m61 88 30 19 97-32 36-50" fill="none" stroke="#e8d2ff" stroke-width="2"/>
+  </g>
+
+  <!-- wordmark -->
+  <text x="340" y="178" font-family="'Segoe UI',system-ui,-apple-system,sans-serif" font-size="76" font-weight="700" letter-spacing="6" fill="#E8E8E8">SIGNAL</text>
+  <rect x="342" y="198" width="520" height="3" fill="url(#rule)"/>
+  <text x="344" y="248" font-family="'Segoe UI',system-ui,-apple-system,sans-serif" font-size="30" font-weight="600" fill="#BD6BFF">Play more. Edit less.</text>
+  <text x="344" y="286" font-family="'Segoe UI',system-ui,-apple-system,sans-serif" font-size="19" fill="#C0C0C0">Local AI-powered gaming content studio</text>
+  <text x="344" y="316" font-family="'Segoe UI',system-ui,-apple-system,sans-serif" font-size="15" fill="#8b86a8">Capture · Understand · Create — all on your machine</text>
+
+  <!-- corner accent -->
+  <rect x="1130" y="40" width="40" height="4" fill="#6B21A8"/>
+  <rect x="1162" y="40" width="8" height="4" fill="#BD6BFF"/>
 </svg>
