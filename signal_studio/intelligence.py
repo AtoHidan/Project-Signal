@@ -259,16 +259,21 @@ class LocalModel:
 
 def observe_frames(model, source, candidate, work, control):
     import base64
-    frames, descriptions = [], []
-    a,b = candidate["start"],candidate["end"]
-    for index,fraction in enumerate((0.15,0.5,0.85)):
-        stamp = a+(b-a)*fraction
-        frame = Path(work)/f"vision-{index}.jpg"
-        run([ffmpeg(),"-y","-loglevel","error","-ss",str(stamp),"-i",source,"-frames:v","1","-vf","scale=384:-2","-update","1",frame],control)
-        content = [{"type":"text","text":"Describe only what is visibly present in this game frame. Mention menus, text, characters and action if visible. Do not guess events, achievements, reactions or outcomes. Be brief."},
-                   {"type":"image_url","image_url":{"url":"data:image/jpeg;base64,"+base64.b64encode(frame.read_bytes()).decode()}}]
-        description = model.request([{"role":"user","content":content}],max_tokens=85)
-        descriptions.append({"time":round(stamp,2),"description":description[:1800]})
+    from .temporal import extract_frames_batched
+    a, b = candidate["start"], candidate["end"]
+    fractions = (0.15, 0.5, 0.85)
+    stamps = [a + (b - a) * f for f in fractions]
+    frame_paths = extract_frames_batched(source, stamps, work, control, scale_width=384, hwaccel="d3d11va")
+    descriptions = []
+    for index, (stamp, frame_path) in enumerate(zip(stamps, frame_paths)):
+        if frame_path is None:
+            frame = Path(work) / f"vision-{index}.jpg"
+            run([ffmpeg(), "-y", "-loglevel", "error", "-ss", str(stamp), "-i", source, "-frames:v", "1", "-vf", "scale=384:-2", "-update", "1", frame], control)
+            frame_path = frame
+        content = [{"type": "text", "text": "Describe only what is visibly present in this game frame. Mention menus, text, characters and action if visible. Do not guess events, achievements, reactions or outcomes. Be brief."},
+                    {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(frame_path.read_bytes()).decode()}}]
+        description = model.request([{"role": "user", "content": content}], max_tokens=85)
+        descriptions.append({"time": round(stamp, 2), "description": description[:1800]})
     return descriptions
 
 

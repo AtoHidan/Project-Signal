@@ -335,8 +335,9 @@ class Service:
                     control.status("Transcribing locally · model unloads afterward", 0.18)
                     segments = transcribe(audio_path, self.store, options, control, work / "speech.json")
             control.status("Sampling motion and scene changes", 0.30)
+            hwaccel = "d3d11va" if options.get("analysis_hwaccel", True) else None
             features = analysis.visual_features(source, info["duration"], options["mode"], options["threads"], control,
-                                                lambda p: control.status("Sampling motion and scene changes", 0.30 + p * 0.28))
+                                                lambda p: control.status("Sampling motion and scene changes", 0.30 + p * 0.28), hwaccel=hwaccel)
             # Cross-job reuse is decided by the full settings/model key at enqueue.
             # Rejected or differently configured exports must not suppress this analysis.
             prior = []

@@ -24,12 +24,14 @@ def audio_features(path, control):
     return result
 
 
-def visual_features(source, duration, mode, threads, control, notify, start=0, rate=None):
+def visual_features(source, duration, mode, threads, control, notify, start=0, rate=None, hwaccel=None):
     import numpy as np
     fps = rate or {"Light": 0.5, "Balanced": 1.0, "Unleashed": 2.0}.get(mode, 0.5)
-    command = [ffmpeg(), "-nostdin", "-hide_banner", "-loglevel", "error", "-threads", str(threads),
-               "-ss",str(start),"-skip_frame", "noref", "-i", source,"-t",str(duration), "-an", "-vf", f"fps={fps},scale=160:96:flags=fast_bilinear,format=gray",
-               "-threads", str(threads), "-f", "rawvideo", "-pix_fmt", "gray", "pipe:1"]
+    command = [ffmpeg(), "-nostdin", "-hide_banner", "-loglevel", "error", "-threads", str(threads)]
+    if hwaccel:
+        command += ["-hwaccel", hwaccel]
+    command += ["-ss", str(start), "-skip_frame", "noref", "-i", source, "-t", str(duration), "-an", "-vf", f"fps={fps},scale=160:96:flags=fast_bilinear,format=gray",
+                "-threads", str(threads), "-f", "rawvideo", "-pix_fmt", "gray", "pipe:1"]
     import tempfile
     results, previous, previous_hist = [], None, None
     with tempfile.TemporaryFile() as errors:
@@ -45,19 +47,19 @@ def visual_features(source, duration, mode, threads, control, notify, start=0, r
                 frame = np.frombuffer(raw, np.uint8).reshape(96, 160).astype(np.float32)
                 hist = np.histogram(frame, bins=16, range=(0, 256))[0] / frame.size
                 motion = float(np.mean(np.abs(frame - previous)) / 255) if previous is not None else 0
-                delta = np.abs(frame-previous) if previous is not None else np.zeros_like(frame)
+                delta = np.abs(frame - previous) if previous is not None else np.zeros_like(frame)
                 weights = delta.sum(axis=0)
-                focus_x = float((weights*np.arange(160)).sum()/max(1,weights.sum())/159)
+                focus_x = float((weights * np.arange(160)).sum() / max(1, weights.sum()) / 159)
                 scene = float(np.abs(hist - previous_hist).sum() / 2) if previous_hist is not None else 0
                 small = frame.reshape(8, 12, 8, 20).mean(axis=(1, 3))
                 bits = small > small.mean()
                 signature = np.packbits(bits).tobytes().hex()
-                stamp = start+len(results) / fps
+                stamp = start + len(results) / fps
                 results.append({"time": stamp, "motion": motion, "scene": scene,
-                                "detail": float(frame.std() / 128), "hash": signature, "focus_x": focus_x if motion > 0.01 else 0.5,"sampling_fps":fps})
+                                "detail": float(frame.std() / 128), "hash": signature, "focus_x": focus_x if motion > 0.01 else 0.5, "sampling_fps": fps})
                 previous, previous_hist = frame, hist
                 if len(results) % 8 == 0:
-                    notify(min(1, (stamp-start) / duration))
+                    notify(min(1, (stamp - start) / duration))
             process.wait()
             if process.returncode:
                 errors.seek(0)
