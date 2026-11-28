@@ -11,6 +11,7 @@ import os
 import time
 
 from .game_recognition import IdentityStore, classify, foreground, LIKELY, HIGH
+from . import diag
 
 
 class SessionTracker:
@@ -103,6 +104,11 @@ class SessionTracker:
         if probe is None:
             probe = foreground()
         result = classify(probe, extra=extra, running_names=running_names, graphics=graphics)
+        diag.log('poll', kind=result.get('kind'), key=result.get('key'), hwnd=result.get('hwnd'),
+                 confidence=result.get('confidence'), name=result.get('name'), exe=result.get('exe'),
+                 title=(result.get('signals', {}) or {}).get('title', '')[:120],
+                 current=(self.current or {}).get('id'), paused=self.paused,
+                 running=len(self._running), running_exes=len(self._running_exes))
         self.streaming = result.get('streaming_context', '') or self.streaming
         if result.get('hwnd'):
             self.last_hwnd = result.get('hwnd', 0)
@@ -133,7 +139,11 @@ class SessionTracker:
                                    (self.current['confidence'], self.streaming, self.current['id']))
         elif self.current is not None:
             # Focus loss pauses capture but never ends the session while the game runs.
-            if self._game_running(self.current_identity()):
+            running = self._game_running(self.current_identity())
+            diag.log('focus-loss', session=self.current['id'], game=self.current.get('game'),
+                     identity=self.current_identity(), game_running=running,
+                     running_exes=sorted(self._running_exes)[:40], running_names=sorted(self._running)[:40])
+            if running:
                 self.paused = True
             else:
                 self._close('ended')

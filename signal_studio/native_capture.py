@@ -9,10 +9,12 @@ import shutil
 import subprocess
 import threading
 import time
+import traceback
 
 from .capture import Capture
 from .game_session import SessionTracker
 from .media import ingest, spawn
+from . import diag
 
 
 def capture_backend(store, notify):
@@ -96,6 +98,10 @@ class NativeCapture:
         return not self.worker.is_alive()
 
     def begin(self, settings, auto=False, target=None):
+        diag.log('begin', auto=auto, target=target, replay_enabled=settings.get('replay_enabled'),
+                 auto_record=settings.get('auto_record'), auto_capture=settings.get('auto_capture'),
+                 auto_replay=settings.get('auto_replay'), replay_seconds=settings.get('replay_seconds'),
+                 capture_audio=settings.get('capture_audio'), capture_microphone=settings.get('capture_microphone'))
         exe = Path(os.environ.get('SIGNAL_NATIVE_MEDIA_EXE', ''))
         obs = Path(os.environ.get('SIGNAL_OBS_ROOT', ''))
         if os.name != 'nt' or not exe.is_absolute() or not exe.is_file() or not obs.is_absolute():
@@ -144,10 +150,14 @@ class NativeCapture:
         threading.Thread(target=read, name='signal-native-events', daemon=True).start()
 
     def send(self, action):
+        diag.log('send', action=action, recording=self.recording, replay=self.replay, paused=self.paused,
+                 caps=sorted(self.caps), process=bool(self.process))
         self.process.stdin.write(action.encode('ascii') + b'\n')
         self.process.stdin.flush()
 
     def event(self, kind, value, pool):
+        diag.log('event', kind=kind, value=value, recording=self.recording, replay=self.replay, paused=self.paused,
+                 caps=sorted(self.caps))
         if kind == 'recording':
             self.manual_since = time.monotonic()
             self.markers = []
@@ -193,6 +203,9 @@ class NativeCapture:
         return kind
 
     def finish(self, pool, error=''):
+        diag.log('finish', error=error, recording=self.recording, replay=self.replay, paused=self.paused,
+                 caps=sorted(self.caps), process=bool(self.process), session=self.session,
+                 record_session=self.record_session, stack=''.join(traceback.format_stack(limit=8)))
         process = self.process
         if process:
             try:
@@ -276,6 +289,14 @@ class NativeCapture:
                                             current_session is not None and current_session['id'] != self.record_session)
                                 want = bool(identity) and not self.tracker.paused and (
                                     settings['auto_record'] or self.tracker.should_auto_capture(settings))
+                                diag.log('decision', identity=(identity or {}).get('name'),
+                                         identity_key=(identity or {}).get('key'),
+                                         session=(current_session or {}).get('id'),
+                                         tracker_paused=self.tracker.paused, want=want, switched=switched,
+                                         auto_session=auto_session, self_paused=self.paused,
+                                         caps=sorted(self.caps), recording=self.recording, replay=self.replay,
+                                         auto_enabled=auto_enabled,
+                                         game_running=self.tracker._game_running(self.tracker.current_identity()))
                                 if switched:
                                     # Finalize the previous game and restart the worker on the new target.
                                     self.finish(pool)
@@ -305,6 +326,9 @@ class NativeCapture:
                                     self.finish(pool)
                                     auto_session, idle_since = False, None
                         if action in ('record', 'buffer', 'restore-buffer'):
+                            diag.log('action', action=action, auto_session=auto_session, auto_pause=auto_pause,
+                                     recording=self.recording, paused=self.paused, caps=sorted(self.caps),
+                                     process=bool(self.process))
                             idle_since = None
                             if not self.process:
                                 self.begin(self.store.settings(), auto=auto_session, target=self.auto_target)
