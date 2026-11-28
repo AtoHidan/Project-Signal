@@ -1,0 +1,38 @@
+{
+  "source_integrity_manifest": {
+    "generated_utc": "2026-11-28T10:52:21Z",
+    "sources": [
+      {
+        "case_family": "Rust 40-90s",
+        "evidence_artifact": "research/semantic_coverage_v2/evidence_timeline.json",
+        "evidence_entries": 45,
+        "windows": ["40-50", "50-60", "60-70", "70-80", "80-90"],
+        "truncated_window": "70-80",
+        "transcript_source": "research/humor_editorial_intelligence/evidence_block.txt",
+        "established_integrity": true,
+        "source_media_in_repo": false,
+        "source_media_note": "Private/local only; not committed. Evidence integrity rests on committed derived artifacts (evidence_timeline.json, evidence_block.txt) which are internally consistent and were independently reviewed in Review 009."
+      },
+      {
+        "case_family": "Stimpee staircase / dialogue",
+        "evidence_artifact": null,
+        "established_integrity": false,
+        "reason": "Referenced in HANDOVER.md and preflight benchmark_plan.md but no committed evidence artifact and no source media in repo. Cannot establish source integrity. NOT EVALUATED."
+      },
+      {
+        "case_family": "BO7 victory / killcam / spectator",
+        "evidence_artifact": null,
+        "established_integrity": false,
+        "reason": "Referenced in HANDOVER.md and preflight benchmark_plan.md but no committed evidence artifact and no source media in repo. Cannot establish source integrity. NOT EVALUATED."
+      }
+    ],
+    "held_out": {
+      "performed": false,
+      "reason": "No source media files in repository (private/local only). Genuinely unseen intervals cannot be extracted or independently verified without source media. Reported as limitation; no fabricated observations."
+    },
+    "checkpoints_preserved": {
+      "production": "4a35c1b",
+      "mcp": "878318d"
+    }
+  }
+}

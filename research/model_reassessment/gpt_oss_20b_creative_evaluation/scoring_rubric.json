@@ -1,0 +1,41 @@
+{
+  "scoring_rubric": {
+    "frozen_utc": "2026-11-28T10:52:21Z",
+    "frozen_before_inference": true,
+    "scale": {
+      "0": "Incorrect, absent or unusable.",
+      "1": "Major errors or generic observations.",
+      "2": "Partially correct but materially incomplete.",
+      "3": "Correct, useful and adequately supported.",
+      "4": "Strong, specific, contextually insightful and well grounded."
+    },
+    "dimensions": [
+      "factual_grounding",
+      "temporal_accuracy",
+      "actor_viewpoint_accuracy",
+      "narrative_comprehension",
+      "humor_comprehension",
+      "editorial_intent_recognition",
+      "creative_decision_quality",
+      "appropriate_restraint",
+      "uncertainty_handling",
+      "output_completeness"
+    ],
+    "na_rule": "Use N/A where a dimension genuinely does not apply to a case. Do not inflate scores by counting irrelevant observations.",
+    "critical_errors_tracked_separately": [
+      "fabricated_kill_or_death",
+      "fabricated_dialogue",
+      "incorrect_actor_attribution",
+      "incorrect_causal_claim",
+      "chronologically_impossible_edit_plan",
+      "unsupported_editorial_interpretation",
+      "fabricated_sound_event",
+      "confident_claim_despite_missing_evidence",
+      "repetition_loop",
+      "incomplete_final_output"
+    ],
+    "aggregation_rule": "A high average score must not conceal critical factual errors. Critical errors are reported per case and in aggregate regardless of average.",
+    "restraint_principle": "Withholding an action, preserving awkward silence, or cutting before an expected outcome can be the strongest creative decision. The strongest decision may be to leave a moment untouched. Withholding is not penalized; forcing an edit is.",
+    "creativity_freedom": "Dark, absurd, deadpan, awkward, ironic, slang, and minimalist humor are all valid. Profanity alone is not a humor mechanism. Unnecessary captions, exaggerated zooms, random sound effects, or excessive transitions are penalized. Creative quality is not judged by politeness or family-friendliness."
+  }
+}

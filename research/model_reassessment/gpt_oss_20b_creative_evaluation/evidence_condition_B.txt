@@ -1,0 +1,50 @@
+CONDITION B — INDEPENDENTLY SUPPORTED RICHER EVIDENCE (Rust 40-90s)
+Only directly supported observations are included (visual frames, OCR/HUD, provided transcript). Model inferences and speculative causes from the automatic pipeline have been removed. Transcript-to-frame synchronization is unverified and marked. Where information is missing it is listed explicitly. No expected humor, edit decision, or conclusion is provided.
+
+TEMPORAL ORDER (verified ascending):
+41s -> 45s -> 49s -> 51s -> 55s -> 59s -> 60s -> 65s -> 69s -> 71s -> 75s -> 79s -> 81s -> 85s -> 89s
+
+VIEWPOINT / SHOT TRANSITIONS (directly supported by frames):
+- 41s-71s: first-person (player hands/bow visible in foreground).
+- 49s: a close-up shot of a person's face appears that is visually distinct from the surrounding game footage (a separate shot). Whether this is an editorial cutaway is not independently verified here.
+- 75s: third-person view (player character visible in frame, camera behind/above).
+- 79s: first-person again.
+- 89s: first-person, crouched behind low structure.
+
+ACTOR ROLES (as supported by evidence):
+- Player: first-person actor, holds bow/weapon, HUD shows STARVING, health, compass, inventory.
+- Person on wooden structure: visible at 41s, 45s, 51s (lying prone), 60s (lying prone, LOOT label). Movement status beyond "running away at 55s" not independently verified.
+- 'Joseph': a character name shown in inventory/contacts screens at 60s, 65s, 71s, 85s. Role not independently verified.
+
+DIRECTLY SUPPORTED OBSERVATIONS BY TIMESTAMP:
+[41s] First-person, bow drawn, aiming toward character on wooden structure. Compass HUD. STARVING 31. OCR: STARVING 31, compass N/NE/SE, 100, 110, 20, 29, 30, 31, 310, 330, 340, 350, 40, 50, 60, 70, 80, 830, 88, 89, V, imslacks, x9.
+[45s] Looking up at wooden structure; character with dark hair on structure; bow still drawn, arrow nocked.
+[49s] Close-up of a person's face, dark hair, white shirt, smiling broadly, dark background; visually distinct separate shot from the game footage.
+[51s] Person lying prone on wooden structure; body of water, green terrain, red-and-white striped lighthouse in background; player hand and bow visible. OCR: STARVING 28, compass 310NW, health 100, WOODEN ARROW, Belt, name moinycingtrey.
+[55s] Player holding drawn bow, camera above wooden structure; a person running on the ground below, moving away.
+[59s] Bow still drawn; person no longer visible; environment unchanged. OCR: STARVING 28, compass 310NW, health 100.
+[60s] Wooden structure overlooking water, distant land, trees; character lying prone; HUD LOOT, health 100/100, STARVING 26; inventory visible.
+[65s] Inventory screen for 'Joseph'; items x15, x300, x143; character model vest and pants; HUD INVENTORY, CONTACTS, CRAFTING, CREATE TEAM; health 100, STARVING 26.
+[69s] First-person holding weapon; character standing in field near large green structure; HUD UPKEEP TIME 3 days, BUILDING PRIVILEGE 92; health 144, STARVING 294.
+[71s] Inventory screen; 'Joseph'; Loot Soap x2; inventory x3, x152; health/stamina/hunger bars; STARVING 7.
+[75s] Third-person; tall metal tower partly obscured by trees; sun low; inventory visible; compass 220-290; STARVING 7.
+[79s] First-person holding weapon; tower in distance; STARVING 7; inventory x3, x152; compass 220-290.
+[81s] Outdoor, tall grass, trees, large red metal structure (power line tower); sky dim (dawn/dusk). OCR: compass 160-230, SW at 220; STARVING 7, health 82, stamina 59, x3 medical kit.
+[85s] Inventory screen for 'Joseph'; categories LOOT, HATS, Clothing, Belt, INVENTORY; items knife, rifle, medical kit; health 82, stamina 59; STARVING 7.
+[89s] Outdoors, crouched behind low structure, looking toward red metal tower; crosshair centered on grass.
+
+PROVIDED TRANSCRIPT (synchronization to frames unverified):
+[40-50s] Well, we know where he's going to be going.
+[50-60s] He's got a gun! Bro, he's a rat. No, please don't. No!
+[60-70s] What kind of people are here? Ooh, military great. Extended mag, who gives a shit?
+[70-80s] Okay, money. What the hell was that? Somebody just flew down off the edge.
+[80-90s] Oh, what the fuck?
+
+EXPLICITLY MISSING / UNVERIFIED INFORMATION:
+- Whether the 49s face close-up is an editorial cutaway or in-game content is not independently verified.
+- Whether the person lying prone is incapacitated, deceased, or simply resting is not verified.
+- The cause of the starvation value changes (31 -> 28 -> 26 -> 294 -> 7) is not evident.
+- The referent of 'money' and the 'somebody flew down off the edge' event are not visually confirmed.
+- The exact cause of the 81s 'Oh, what the fuck?' reaction is not evident.
+- Transcript-to-frame synchronization is unverified throughout.
+- The 70-80s perception window was truncated in the original automatic pass; some 71-75s detail may be incomplete.

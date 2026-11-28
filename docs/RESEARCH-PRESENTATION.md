@@ -1,8 +1,8 @@
 ﻿# SIGNAL Research & Development Presentation
 
-## Research Progression (Tasks 17—24)
+## Research Progression (Tasks 17—24, Phase 3)
 
-`mermaid
+```mermaid
 graph LR
     A[Task 17: OCR] --> B[Task 18: Scene/Motion]
     B --> C[Task 19: Audio]
@@ -12,7 +12,8 @@ graph LR
     F --> G[Task 23: Humor/Editorial]
     G --> H[Task 24: Hybrid Synthesis]
     H --> I[Phase 3: Model Reassessment]
-`
+    I --> J[Task 5: GPT-OSS 20B Evaluation]
+```
 
 ## Conventional vs Structured vs Hybrid
 
@@ -23,6 +24,21 @@ graph LR
 | C (Hybrid) | length | 3072 | 65.0s | 0.39 | 7.80s |
 
 **Finding:** Hybrid did not improve over A or B individually. Qwen3-VL 8B suspended as primary creative reasoning model.
+
+## GPT-OSS 20B Evaluation (Phase 3, Task 5)
+
+**Decision: PROMISING, with conditions.** GPT-OSS 20B (native MXFP4) reasons over grounded evidence (text-only; no direct video input). On the dimensions that previously defeated Qwen3-VL 8B and the hybrid synthesis, it performed markedly better at low and medium effort.
+
+| Reported measurement (0–4 rubric) | Low | Medium |
+|-----------------------------------|-----|--------|
+| Overall | 3.62 | 3.60 |
+| Humor comprehension | 2.50 | 2.60 |
+| Creative decision quality | 3.21 | 3.42 |
+| Output completion | 14/14 | 11/14 |
+
+High effort: 0/4 usable at 2048 tokens; 1/4 at 4096 tokens. 36 requests, 0 errors/aborts, ~8.04 GB peak VRAM, ~22–27 tok/s.
+
+**Disclosures:** single 50-second Rust evidence base; no held-out footage; historical (not controlled) Qwen comparisons; single-rater scoring; no demonstrated autonomous editing quality; production integration not authorized. Scores are not general-intelligence percentages. Full report: [Task 5 research report](../research/model_reassessment/gpt_oss_20b_creative_evaluation/research_report.md).
 
 ## Model Reassessment Shortlist
 
@@ -47,7 +63,7 @@ graph LR
 | Narrative intelligence | Experimentally demonstrated |
 | Humor/editorial intelligence | Experimentally demonstrated |
 | Hybrid synthesis | Partially implemented |
-| Model reassessment | In progress |
+| Model reassessment | Task 5 complete (approved with conditions) |
 | Linux desktop | Planned |
 | Autonomous publishing | Planned |
 
@@ -62,8 +78,6 @@ graph LR
 
 ## Next Steps
 
-1. Controlled evaluation of gpt-oss-20b MXFP4 on unseen video segment
-2. Comparison against Gemma 4 12B baseline
-3. Dark humor handling test
-4. Resource usage measurement
-5. Independent review (Review 012)
+1. Maximum-Capability Pipeline Reassessment — source-code investigation of candidate systems (VideoRAG, Video-RAG, WeMM-Video, MOSS-VL, TimeChat, StreamOV), subject to source availability. **Not yet performed.**
+2. Independent review of any follow-on evaluation (Review 013+).
+3. No production integration, training, or model downloads without separate owner approval.

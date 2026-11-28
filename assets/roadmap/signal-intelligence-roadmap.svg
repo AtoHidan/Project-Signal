@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" role="img" aria-label="SIGNAL creative intelligence research progression from evidence to creative director">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#15152A"/><stop offset="1" stop-color="#1A1A2E"/></linearGradient>
+    <linearGradient id="rule" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#6B21A8"/><stop offset="0.5" stop-color="#BD6BFF"/><stop offset="1" stop-color="#6B21A8" stop-opacity="0"/></linearGradient>
+    <linearGradient id="done" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#2a1f4a"/><stop offset="1" stop-color="#241a3a"/></linearGradient>
+    <linearGradient id="now" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#3a1830"/><stop offset="1" stop-color="#2a1430"/></linearGradient>
+    <linearGradient id="fut" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#1c1c30"/><stop offset="1" stop-color="#191926"/></linearGradient>
+  </defs>
+  <rect width="1200" height="760" fill="url(#bg)"/>
+
+  <text x="40" y="56" font-family="'Segoe UI',system-ui,sans-serif" font-size="30" font-weight="700" letter-spacing="2" fill="#E8E8E8">CREATIVE INTELLIGENCE PROGRESSION</text>
+  <rect x="40" y="70" width="500" height="3" fill="url(#rule)"/>
+  <text x="40" y="100" font-family="'Segoe UI',system-ui,sans-serif" font-size="15" fill="#9b96b8">Evidence extraction → temporal reasoning → creative decisions → learned creativity → autonomous direction.</text>
+
+  <!-- connecting spine -->
+  <line x1="120" y1="200" x2="120" y2="680" stroke="#3a3354" stroke-width="2"/>
+  <line x1="600" y1="200" x2="600" y2="680" stroke="#3a3354" stroke-width="2"/>
+  <line x1="1080" y1="200" x2="1080" y2="680" stroke="#3a3354" stroke-width="2"/>
+
+  <!-- Row 1: demonstrated -->
+  <g transform="translate(40,160)">
+    <rect width="160" height="70" rx="10" fill="url(#done)" stroke="#5b3a8a"/>
+    <circle cx="24" cy="26" r="6" fill="#BD6BFF"/>
+    <text x="40" y="31" font-family="'Segoe UI',system-ui,sans-serif" font-size="14" font-weight="700" fill="#E8E8E8">Multimodal</text>
+    <text x="16" y="54" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#9b96b8">Evidence extraction</text>
+  </g>
+  <g transform="translate(230,160)">
+    <rect width="160" height="70" rx="10" fill="url(#done)" stroke="#5b3a8a"/>
+    <circle cx="24" cy="26" r="6" fill="#BD6BFF"/>
+    <text x="40" y="31" font-family="'Segoe UI',system-ui,sans-serif" font-size="14" font-weight="700" fill="#E8E8E8">Evidence</text>
+    <text x="16" y="54" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#9b96b8">Timeline</text>
+  </g>
+  <g transform="translate(420,160)">
+    <rect width="160" height="70" rx="10" fill="url(#done)" stroke="#5b3a8a"/>
+    <circle cx="24" cy="26" r="6" fill="#BD6BFF"/>
+    <text x="40" y="31" font-family="'Segoe UI',system-ui,sans-serif" font-size="14" font-weight="700" fill="#E8E8E8">Narrative</text>
+    <text x="16" y="54" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#9b96b8">Intelligence</text>
+  </g>
+  <g transform="translate(610,160)">
+    <rect width="160" height="70" rx="10" fill="url(#done)" stroke="#5b3a8a"/>
+    <circle cx="24" cy="26" r="6" fill="#BD6BFF"/>
+    <text x="40" y="31" font-family="'Segoe UI',system-ui,sans-serif" font-size="14" font-weight="700" fill="#E8E8E8">Humor /</text>
+    <text x="16" y="54" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#9b96b8">Editorial</text>
+  </g>
+  <g transform="translate(800,160)">
+    <rect width="160" height="70" rx="10" fill="url(#done)" stroke="#5b3a8a"/>
+    <circle cx="24" cy="26" r="6" fill="#BD6BFF"/>
+    <text x="40" y="31" font-family="'Segoe UI',system-ui,sans-serif" font-size="14" font-weight="700" fill="#E8E8E8">Hybrid</text>
+    <text x="16" y="54" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#9b96b8">Synthesis</text>
+  </g>
+  <text x="40" y="148" font-family="'Segoe UI',system-ui,sans-serif" font-size="12" font-weight="700" fill="#7d5ba8">DEMONSTRATED (experimental)</text>
+
+  <!-- Row 2: current -->
+  <g transform="translate(40,360)">
+    <rect width="220" height="84" rx="10" fill="url(#now)" stroke="#7a2f4a"/>
+    <rect x="16" y="14" width="150" height="22" rx="11" fill="#3a1420"/><circle cx="30" cy="25" r="5" fill="#FB7185"/><text x="42" y="30" font-family="'Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#ff9fb0">CURRENT PRIORITY</text>
+    <text x="16" y="58" font-family="'Segoe UI',system-ui,sans-serif" font-size="15" font-weight="700" fill="#E8E8E8">GPT-OSS 20B reasoning</text>
+    <text x="16" y="76" font-family="'Segoe UI',system-ui,sans-serif" font-size="12" fill="#9b96b8">Promising · approved with conditions</text>
+  </g>
+  <g transform="translate(290,360)">
+    <rect width="220" height="84" rx="10" fill="url(#now)" stroke="#7a2f4a"/>
+    <rect x="16" y="14" width="150" height="22" rx="11" fill="#3a1420"/><circle cx="30" cy="25" r="5" fill="#FB7185"/><text x="42" y="30" font-family="'Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#ff9fb0">NEXT · REASSESSMENT</text>
+    <text x="16" y="58" font-family="'Segoe UI',system-ui,sans-serif" font-size="15" font-weight="700" fill="#E8E8E8">Max-Capability Pipeline</text>
+    <text x="16" y="76" font-family="'Segoe UI',system-ui,sans-serif" font-size="12" fill="#9b96b8">Source-code investigation</text>
+  </g>
+  <text x="40" y="348" font-family="'Segoe UI',system-ui,sans-serif" font-size="12" font-weight="700" fill="#c85670">CURRENT RESEARCH</text>
+
+  <!-- Row 3: future -->
+  <g transform="translate(40,560)">
+    <rect width="160" height="70" rx="10" fill="url(#fut)" stroke="#2E2A4D"/>
+    <circle cx="24" cy="26" r="6" fill="#5B6478"/>
+    <text x="40" y="31" font-family="'Segoe UI',system-ui,sans-serif" font-size="14" font-weight="700" fill="#9a95ac">Contextual</text>
+    <text x="16" y="54" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#6d6884">Memory</text>
+  </g>
+  <g transform="translate(230,560)">
+    <rect width="160" height="70" rx="10" fill="url(#fut)" stroke="#2E2A4D"/>
+    <circle cx="24" cy="26" r="6" fill="#5B6478"/>
+    <text x="40" y="31" font-family="'Segoe UI',system-ui,sans-serif" font-size="14" font-weight="700" fill="#9a95ac">Reference</text>
+    <text x="16" y="54" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#6d6884">Learning</text>
+  </g>
+  <g transform="translate(420,560)">
+    <rect width="160" height="70" rx="10" fill="url(#fut)" stroke="#2E2A4D"/>
+    <circle cx="24" cy="26" r="6" fill="#5B6478"/>
+    <text x="40" y="31" font-family="'Segoe UI',system-ui,sans-serif" font-size="14" font-weight="700" fill="#9a95ac">Learned</text>
+    <text x="16" y="54" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#6d6884">Creativity</text>
+  </g>
+  <g transform="translate(610,560)">
+    <rect width="160" height="70" rx="10" fill="url(#fut)" stroke="#2E2A4D"/>
+    <circle cx="24" cy="26" r="6" fill="#5B6478"/>
+    <text x="40" y="31" font-family="'Segoe UI',system-ui,sans-serif" font-size="14" font-weight="700" fill="#9a95ac">Creative</text>
+    <text x="16" y="54" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#6d6884">Director</text>
+  </g>
+  <text x="40" y="548" font-family="'Segoe UI',system-ui,sans-serif" font-size="12" font-weight="700" fill="#5B6478">PLANNED / PROPOSED</text>
+
+  <!-- arrows row1->row2 -->
+  <path d="M1000 230 Q1080 300 410 360" fill="none" stroke="#5b3a8a" stroke-width="2" stroke-dasharray="5 5"/>
+  <path d="M510 444 Q600 510 130 560" fill="none" stroke="#3a3354" stroke-width="2" stroke-dasharray="5 5"/>
+
+  <text x="40" y="700" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#7d7896">A promising reasoning model does not mean SIGNAL is ready for autonomous editing. Production integration is not authorized.</text>
+  <text x="40" y="724" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#6d6884">Historical Qwen comparisons are diagnostic, not controlled. Single-rater scoring. No held-out source footage.</text>
+</svg>
