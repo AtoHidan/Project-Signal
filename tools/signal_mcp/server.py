@@ -35,7 +35,7 @@ def signal_get_project_state() -> str:
     import subprocess
     state = {
         "current_phase": "Phase 3 (Model and Architecture Reassessment)",
-        "active_task": "Phase 3 Task 5 — GPT-OSS 20B Creative Intelligence Evaluation",
+        "active_task": "Phase 3 Task 5 — GPT-OSS 20B Creative Intelligence Evaluation (COMPLETE — approved with conditions)",
         "current_branch": None,
         "latest_commit": None,
         "working_tree_status": None,
@@ -45,14 +45,14 @@ def signal_get_project_state() -> str:
             "native_mcp_validated": True,
             "conditions": [
                 "Validated via successful signal_get_project_state invocation in a fresh Kilo session",
-                "Automatic Supervisor delegation with MCP remains unverified",
-                "Linux MCP CI and outstanding regression evidence remain pending",
+                "Automatic Supervisor delegation with MCP reported successful during Task 5 (independent review 012)",
+                "Linux MCP CI and outstanding Windows regression evidence remain pending",
             ],
         },
         "pending_decisions": [
-            "Phase 3 Task 5 creative intelligence evaluation now authorized and active",
-            "Automatic Supervisor delegation with MCP remains unverified",
-            "Linux MCP CI and outstanding regression evidence remain pending",
+            "Phase 3 Task 5 complete and approved with conditions; GPT-OSS 20B retained as primary creative reasoning research candidate",
+            "Maximum-Capability Pipeline Reassessment is the next research priority (source-code investigation; not yet performed)",
+            "Linux MCP CI and outstanding Windows regression evidence remain pending",
         ],
         "recorded_vs_live": {
             "phase": "recorded",
@@ -112,7 +112,7 @@ def signal_get_current_task() -> str:
             "Independent Supervisor review attempted via configured agent",
             "Sanitized research artifacts committed to work/native-media",
         ],
-        "progress": "Active — runtime and model integrity verified; evaluation in progress",
+        "progress": "Complete — approved with conditions (Review 012). GPT-OSS 20B retained as primary creative reasoning research candidate. Next priority: Maximum-Capability Pipeline Reassessment (not yet performed).",
     }
     return json.dumps(task, indent=2)
 
