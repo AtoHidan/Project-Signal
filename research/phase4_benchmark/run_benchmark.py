@@ -181,6 +181,27 @@ class _LazyPerception(perception.PerceptionClient):
                 self.active["proc"] = None
 
 
+def build_report(store, sampler, safety_ctrl, auto, model_spans, axes, error=None):
+    rep = {"axes": axes, "autonomous": auto, "conflicts": store.conflicts(),
+           "go_finer": store.go_finer(), "first_attempts": store.first_attempts(),
+           "resources": {"peak_vram": sampler.peak_vram, "peak_ram_used": sampler.peak_ram_used,
+                         "peak_process_rss": sampler.peak_process_rss,
+                         "peak_shared_vram": sampler.peak_shared_vram,
+                         "min_vram_free": sampler.min_vram_free},
+           "safety": {"aborted": safety_ctrl.aborted, "violations": safety_ctrl.violations}}
+    if error is not None:
+        rep["error"] = error
+        rep["partial"] = True
+    return rep
+
+
+def _write_partial(out, store, sampler, safety_ctrl, error):
+    rep = build_report(store, sampler, safety_ctrl,
+                       {"ok": False, "rendered": None, "reason": "stage failed"}, [], None, error=error)
+    (Path(out) / "report.json").write_text(json.dumps(rep, indent=2, ensure_ascii=False), encoding="utf-8")
+    return rep
+
+
 def main():
     if "--execute" not in sys.argv:
         print("GATED: full creative benchmark requires --execute AND research-director approval + Aristotle sign-off.")
@@ -196,6 +217,8 @@ def main():
     safety_ctrl = safety.SafetyController(config.SAFETY, abort_proc=lambda: active["proc"],
                                           logger=logger, interval=2.0)
     control = _Control(); control.destination = str(out)
+    report_written = False
+    error = None
     try:
         safety_ctrl.start()  # startup headroom gate (never relaxed)
         from signal_studio.media import probe
@@ -249,16 +272,22 @@ def main():
         safety.set_phase("evaluate")
         rendered = auto.get("rendered")
         axes = evaluate.score_axes(store, {"model_spans": model_spans}, rendered, auto, baseline_available=False)
-        report = {"axes": axes, "autonomous": auto, "conflicts": store.conflicts(),
-                  "go_finer": store.go_finer(), "first_attempts": store.first_attempts(),
-                  "resources": {"peak_vram": sampler.peak_vram, "peak_ram_used": sampler.peak_ram_used,
-                                "peak_process_rss": sampler.peak_process_rss,
-                                "peak_shared_vram": sampler.peak_shared_vram,
-                                "min_vram_free": sampler.min_vram_free},
-                  "safety": {"aborted": safety_ctrl.aborted, "violations": safety_ctrl.violations}}
+        report = build_report(store, sampler, safety_ctrl, auto, model_spans, axes)
         (out / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+        report_written = True
         print(json.dumps({"autonomous_ok": auto["ok"], "axes": {k: v["score"] for k, v in axes.items()}}, indent=2))
+    except Exception as exc:
+        error = repr(exc)
+        raise
     finally:
+        # Persist telemetry + a partial report even when rendering (or any stage) fails.
+        if not report_written:
+            try:
+                _write_partial(out, store, sampler, safety_ctrl, error)
+                logger.log("partial_report", actor="engineering", error=error,
+                           peak_vram=sampler.peak_vram, peak_ram_used=sampler.peak_ram_used)
+            except Exception:
+                pass
         perc.close()
         safety_ctrl.stop()
         sampler.stop = True; sampler.join(timeout=5)

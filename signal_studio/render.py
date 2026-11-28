@@ -120,6 +120,30 @@ def metadata(recording, segments, start, end, language="English"):
             "metadata_method": "Transcript quotation / factual template; no language model"}
 
 
+def span_video_filter(span, index, info, fps, plan, creative_options):
+    """Build one span's video filter chain. Every span is normalized to a square
+    pixel aspect ratio (setsar=1) BEFORE concatenation so zoomed spans (which
+    crop+scale) and untouched spans share one SAR. Without this, concat fails on
+    non-square-pixel sources with a SAR mismatch. Behavior is otherwise identical
+    to the previous inline chain."""
+    a, b = span["start"], span["end"]
+    video_span = f"[0:v:0]trim=start={a}:end={b},setpts=(PTS-STARTPTS)/{span['speed']}"
+    if span.get('zoom', 1) > 1:
+        z = span['zoom']
+        video_span += f",crop=iw/{z}:ih/{z}:(iw-ow)/2:(ih-oh)/2,scale={info['width']}:{info['height']}"
+    if span["replay"]:
+        video_span += ",drawtext=text=REPLAY:fontcolor=white:fontsize=32:box=1:boxcolor=black@0.65:x=20:y=20"
+    if span.get('freeze'):
+        video_span += f",tpad=stop_mode=clone:stop_duration={span['freeze']}"
+    if creative_options['features']['transitions'] and plan['kind'] == 'cinematic' and len(plan['spans']) > 1:
+        if index > 0:
+            video_span += ',fade=t=in:d=0.12'
+        if index < len(plan['spans']) - 1:
+            video_span += f",fade=t=out:st={max(0,(b-a)/span['speed']-0.12)}:d=0.12"
+    video_span += f",setsar=1,fps={fps},tpad=stop_mode=clone:stop_duration={1/fps+.01},trim=duration={span['output_duration']}"
+    return video_span
+
+
 def render(source, info, candidate, segments, options, destination, control, translation=None):
     from .preferences import normalize
     from .plans import make_plan, validate, remap_segments
@@ -187,17 +211,7 @@ def render(source, info, candidate, segments, options, destination, control, tra
     audio_present = bool(info["audio"])
     for index,span in enumerate(plan["spans"]):
         a,b = span["start"],span["end"]
-        video_span = f"[0:v:0]trim=start={a}:end={b},setpts=(PTS-STARTPTS)/{span['speed']}"
-        if span.get('zoom',1)>1:
-            z=span['zoom'];video_span+=f",crop=iw/{z}:ih/{z}:(iw-ow)/2:(ih-oh)/2,scale={info['width']}:{info['height']}"
-        if span["replay"]:
-            video_span += ",drawtext=text=REPLAY:fontcolor=white:fontsize=32:box=1:boxcolor=black@0.65:x=20:y=20"
-        if span.get('freeze'):video_span+=f",tpad=stop_mode=clone:stop_duration={span['freeze']}"
-        if creative_options['features']['transitions'] and plan['kind']=='cinematic' and len(plan['spans'])>1:
-            if index>0:video_span+=',fade=t=in:d=0.12'
-            if index<len(plan['spans'])-1:video_span+=f",fade=t=out:st={max(0,(b-a)/span['speed']-0.12)}:d=0.12"
-        video_span+=f",fps={fps},tpad=stop_mode=clone:stop_duration={1/fps+.01},trim=duration={span['output_duration']}"
-        graph_parts.append(video_span+f"[v{index}]")
+        graph_parts.append(span_video_filter(span,index,info,fps,plan,creative_options)+f"[v{index}]")
         concat_inputs.append(f"[v{index}]")
         if audio_present:
             span_seconds=(b-a)/span['speed']
