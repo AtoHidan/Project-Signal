@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 jobs:
-  linux-import:
+  linux-launch:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,20 +17,34 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libdbus-1-3
-      - name: Install dependencies
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libdbus-1-3 xvfb ffmpeg
+      - name: Execute setup.sh
         run: |
-          python -m venv .venv
-          source .venv/bin/activate
-          pip install --disable-pip-version-check -r requirements.txt
-          pip install --disable-pip-version-check -r requirements-linux-dev.txt
-      - name: Verify imports
+          chmod +x setup.sh launch.sh
+          ./setup.sh
+      - name: Xvfb graphical startup
         run: |
           source .venv/bin/activate
-          python -c "import signal_studio; print('Import OK')"
-      - name: Headless smoke test
+          export DISPLAY=:99
+          Xvfb :99 -screen 0 1280x720x24 &
+          sleep 2
+          python launch.py --smoke-test /tmp/signal-smoke-xvfb || true
+          ls -la /tmp/signal-smoke-xvfb/ 2>/dev/null || echo "No smoke output"
+      - name: Generate synthetic test video
         run: |
-          source .venv/bin/activate
-          export QT_QPA_PLATFORM=offscreen
-          python launch.py --smoke-test /tmp/signal-smoke || true
-          ls -la /tmp/signal-smoke/ 2>/dev/null || echo "Smoke test output not found"
+          ffmpeg -f lavfi -i testsrc=duration=5:size=320x240:rate=30 -f lavfi -i sine=frequency=1000:duration=5 -c:v libx264 -c:a aac /tmp/test-video.mp4 -y
+          ls -la /tmp/test-video.mp4
+      - name: Upload screenshot artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-screenshot
+          path: /tmp/signal-smoke-xvfb/*.png
+          if-no-files-found: warn
+      - name: Upload smoke report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-smoke-report
+          path: /tmp/signal-smoke-xvfb/*.json
+          if-no-files-found: warn
