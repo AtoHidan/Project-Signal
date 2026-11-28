@@ -8,7 +8,7 @@
 
 **Play whatever you want. Stream whenever you want. SIGNAL handles the content creation.**
 
-SIGNAL is a local AI-powered gaming content studio. From gameplay capture to intelligent content creation — all on your machine.
+SIGNAL is a proprietary local AI-powered gaming content studio. From gameplay capture to intelligent content creation — all on your machine.
 
 ---
 
@@ -75,9 +75,11 @@ v0.6.0.dev0 — Windows-first desktop prototype. Creative quality, capture perform
 
 ---
 
-## Documentation
+## Authorized Developer Documentation
 
 - [Project vision](PROJECT_VISION.md) · [Roadmap](ROADMAP.md) · [Handover](HANDOVER.md)
 - [Development guide](DEVELOPMENT.md) · [Model setup](MODEL_SETUP.md)
 - [Research presentation](docs/RESEARCH-PRESENTATION.md) · [Research manifest](research/RESEARCH_MANIFEST.md)
 - [Brand identity](BRAND.md) · [Contributor rules](AGENTS.md)
+
+

@@ -1,4 +1,4 @@
-# Linux Installation Guide
+# Linux Authorized Developer Onboarding
 
 ## Prerequisites
 
@@ -97,3 +97,7 @@ git pull origin work/native-media
 - Linux capture uses XDG ScreenCast portal/PipeWire (planned, not verified)
 - Full Linux production functionality has not been validated
 - Creative analysis pipeline runs on both platforms
+
+## Licensing Notice
+
+SIGNAL is proprietary software. Third-party dependencies retain their respective licenses. See [THIRD_PARTY.md](../THIRD_PARTY.md) and [ROADMAP.md](../ROADMAP.md#licensing-gate) for licensing gate details.

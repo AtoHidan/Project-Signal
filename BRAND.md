@@ -29,3 +29,9 @@ If a logo asset is created or provided, it should be stored in ssets/brand/ and
 - Preserve proportions when resizing
 - Transparent backgrounds only for logo variants
 - Do not redesign, regenerate, or approximate the brand identity
+
+## Licensing
+
+SIGNAL is proprietary, closed-source software. All rights reserved.
+
+Third-party dependencies (OBS/libobs, FFmpeg, Qt, AI models) retain their respective licenses. See THIRD_PARTY.md for full attribution.
