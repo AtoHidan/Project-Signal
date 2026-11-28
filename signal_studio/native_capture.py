@@ -53,8 +53,12 @@ def is_capture_file(name):
     return bool(re.fullmatch(r'(?:recording-\d+|Replay-[0-9_-]+(?: \(\d+\))?)\.mkv', name))
 
 
-def valid_capture(path, min_seconds=0.5):
-    """Reject empty/invalid outputs before import without deleting user files."""
+def valid_capture(path, min_seconds=0.0):
+    """Reject only confirmed-invalid output (empty/unreadable), never short or dark clips.
+
+    Zero-frame captures are already discarded at the source by the worker; this is a defensive
+    check that preserves legitimate short recordings and recoverable files.
+    """
     try:
         if not path.is_file() or path.stat().st_size == 0:
             return False
@@ -95,6 +99,7 @@ class NativeCapture:
         self.suppress_session = None
         self.last_pid = None
         self.record_pending = False
+        self._record_queued = False
 
     @property
     def recording(self):
@@ -116,8 +121,15 @@ class NativeCapture:
         return self.process is not None
 
     def request(self, action):
-        if not self.stopping.is_set():
-            self.requests.put(action)
+        if self.stopping.is_set():
+            return
+        # Deduplicate a record start that is already queued (UI button + global hotkey can both
+        # fire). An explicit Stop (recording in progress) is a different intent and passes through.
+        if action == 'record':
+            if self._record_queued:
+                return
+            self._record_queued = True
+        self.requests.put(action)
 
     def start(self):
         diag.log('capture-start', backend='native', replay=self.replay, recording=self.recording)
@@ -329,9 +341,12 @@ class NativeCapture:
                     if self.stopping.is_set():
                         break
                     requested = action
+                    if requested == 'record':
+                        self._record_queued = False
                     if requested == 'record' and not self.recording:
                         # Explicit start/resume clears any Stop suppression.
                         self.suppress_session = None
+                        self.record_pending = True
                     try:
                         now = time.monotonic()
                         auto_pause = False
@@ -352,46 +367,57 @@ class NativeCapture:
                                             current_session is not None and current_session['id'] != self.record_session)
                                 want = bool(identity) and not self.tracker.paused and (
                                     settings['auto_record'] or self.tracker.should_auto_capture(settings))
+                                game_closed = auto_session and current_session is None
+                                pause_capable = 'pause' in self.caps
                                 diag.log('decision', identity=(identity or {}).get('name'),
                                          identity_key=(identity or {}).get('key'),
                                          session=(current_session or {}).get('id'),
                                          tracker_paused=self.tracker.paused, want=want, switched=switched,
-                                         auto_session=auto_session, self_paused=self.paused,
+                                         game_closed=game_closed, auto_session=auto_session, self_paused=self.paused,
                                          caps=sorted(self.caps), recording=self.recording, replay=self.replay,
                                          auto_enabled=auto_enabled,
                                          game_running=self.tracker._game_running(self.tracker.current_identity()))
-                                if switched:
-                                    # Finalize the previous game and restart the worker on the new target.
+                                # Authoritative lifecycle: IDLE -> STARTING -> RECORDING <-> PAUSED
+                                # -> FINALIZING -> IDLE. Focus loss never finalizes while the target lives.
+                                if game_closed:
+                                    # Target process/session gone: finalize exactly once, no pause first.
                                     self.finish(pool)
                                     auto_session, idle_since = False, None
-                                elif want and self.paused and 'pause' in self.caps and self.process:
-                                    # Focus returned to the same game: resume the paused output.
-                                    self.send('resume')
-                                    self.paused = False
-                                elif want and not self.recording and not self.record_pending and not (
-                                        current_session and current_session['id'] == self.suppress_session):
-                                    action, auto_session = 'record', True
-                                    self.record_pending = True
-                                    self.record_session = current_session['id'] if current_session else None
-                                    self.auto_target = self.tracker.target()
-                                elif not want and auto_session and self.recording and 'pause' in self.caps and self.process and not self.paused:
-                                    # Focus lost: pause the same output (one logical file); keep the session open.
-                                    self.send('pause')
-                                    self.paused = True
-                                elif not want and auto_session and self.recording:
-                                    # No pause support: finalize and stop so replay never buffers the desktop.
-                                    action, auto_session = 'record', False
-                                    auto_pause = True
-                                elif want and settings['auto_replay'] and self.process and not self.replay:
-                                    action = 'buffer'
-                                if current_session is None and auto_session and self.process:
-                                    # Game closed (not a focus loss): finalize the worker.
+                                elif switched:
+                                    # Different game: finalize the previous worker and restart on the new target.
                                     self.finish(pool)
                                     auto_session, idle_since = False, None
+                                elif want:
+                                    if self.paused and pause_capable and self.process:
+                                        # Focus regained on the same game: resume the SAME output.
+                                        self.send('resume')
+                                        self.paused = False
+                                    elif (not self.recording and not self.record_pending and not (
+                                            current_session and current_session['id'] == self.suppress_session)):
+                                        action, auto_session = 'record', True
+                                        self.record_pending = True
+                                        self.record_session = current_session['id'] if current_session else None
+                                        self.auto_target = self.tracker.target()
+                                    elif settings['auto_replay'] and self.process and not self.replay:
+                                        action = 'buffer'
+                                else:
+                                    # Focus lost but the target is still running.
+                                    if pause_capable:
+                                        if self.recording and not self.paused and self.process:
+                                            self.send('pause')
+                                            self.paused = True
+                                        # Already paused (or not recording): keep state; never finalize on focus loss.
+                                    elif auto_session and self.recording:
+                                        # No pause support: finalize so replay never buffers the desktop.
+                                        action, auto_session = 'record', False
+                                        auto_pause = True
                         if action in ('record', 'buffer', 'restore-buffer'):
                             diag.log('action', action=action, auto_session=auto_session, auto_pause=auto_pause,
                                      recording=self.recording, paused=self.paused, caps=sorted(self.caps),
                                      process=bool(self.process))
+                            if action == 'record' and not self.recording and self.record_pending and self.process:
+                                # A start is already in flight; ignore the duplicate start request.
+                                continue
                             idle_since = None
                             if not self.process:
                                 self.begin(self.store.settings(), auto=auto_session, target=self.auto_target)

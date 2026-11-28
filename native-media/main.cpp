@@ -281,9 +281,10 @@ int wmain(int argc, wchar_t **argv) {
             // game-capture has no "exe" setting: the target is the encoded "window" string
             // (title:class:exe) plus capture_mode="window" and priority=EXE. Without these it
             // defaults to any-fullscreen and hooks the foreground window (e.g. a browser).
+            // Hook compatibility settings are left at OBS defaults (no forced direct hook).
             require(!target_exe.empty(), "Automatic capture needs the target executable; refusing to guess (no desktop fallback)");
             Data gc{api};
-            // OBS parses "window" with strlist_split(..., ignore_empty=true): empty title/class
+            // OBS parses "window" with strlist_split(..., include_empty=true): empty title/class
             // fields collapse the string and the target is lost. Use non-empty placeholders so all
             // three fields survive; priority=EXE then matches by executable only.
             const std::string title_field = target_title.empty() ? std::string(" ") : target_title;
@@ -293,9 +294,6 @@ int wmain(int argc, wchar_t **argv) {
             gc.str("window", window);
             gc.integer("priority", 2); // WINDOW_PRIORITY_EXE: match by executable only
             gc.integer("capture_cursor", 0);
-            // Use the reliable in-process direct hook, not the compatibility (anti-cheat) helper.
-            api.obs_data_set_bool(gc.value, "anti_cheat_hook", false);
-            api.obs_data_set_bool(gc.value, "sli_compatibility", false);
             session.screen = api.obs_source_create("game_capture", "Game", gc.value, nullptr);
             require(session.screen, "Game hook capture unavailable; automatic capture refused (no monitor fallback)");
             if (dbg_on()) std::cout << "DBG game exe='" << target_exe << "' window='" << window << "'" << std::endl;
@@ -440,6 +438,8 @@ int wmain(int argc, wchar_t **argv) {
         };
         auto stop_output = [&](obs_output_t *&output, std::atomic<int> &code, const char *label) {
             if (!output) return;
+            // A paused output must be resumed before stop, otherwise finalization can stall.
+            if (api.obs_output_paused(output)) api.obs_output_pause(output, false);
             const int frames = api.obs_output_get_total_frames(output);
             session.stop(output, code);
             require(code == OBS_OUTPUT_SUCCESS, "Output finalization failed");
@@ -540,12 +540,6 @@ int wmain(int argc, wchar_t **argv) {
             const auto now = std::chrono::steady_clock::now();
             // Refuse to record anything other than the intended target (never a browser/desktop).
             require_target();
-            // Prompt closure without frozen trailing footage: the game hook only unhooks when the
-            // target window/process is gone (Alt+Tab keeps the hook), so finalize the recording now.
-            if ((capture_mode == 1 || capture_mode == 2) && hook.lost && session.record && !stopping) {
-                stop_output(session.record, session.record_stop, "Recording saved");
-                hook.lost = false;
-            }
             bool save = auto_save && !sent && now - started >= std::chrono::seconds(auto_save);
             MSG message{};
             while (PeekMessageW(&message, nullptr, WM_HOTKEY, WM_HOTKEY, PM_REMOVE)) {

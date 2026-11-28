@@ -180,3 +180,48 @@ def test_valid_capture_rejects_empty_file(tmp_path):
     empty = tmp_path / 'recording-1.mkv'
     empty.write_bytes(b'')
     assert native_capture.valid_capture(empty) is False
+
+
+def test_focus_loss_while_paused_keeps_one_recording(tmp_path, monkeypatch):
+    # Regression (df071fb): an already-paused recording must NOT finalize on continued focus loss.
+    _store, capture, proc = _wire(tmp_path, monkeypatch)
+    capture.start()
+    try:
+        assert _wait(lambda: capture.recording), proc.commands
+        capture.tracker.paused = True  # focus lost, game still running
+        time.sleep(2.5)
+        assert 'quit' not in proc.commands, proc.commands
+        assert capture.recording, proc.commands
+        assert proc.commands.count('pause') == 1, proc.commands
+        assert proc.commands.count('record') == 1, proc.commands
+    finally:
+        capture.close()
+
+
+def test_game_closed_finalizes_without_pause(tmp_path, monkeypatch):
+    # Regression (df071fb): game closure finalizes once and never sends pause to a dying worker.
+    _store, capture, proc = _wire(tmp_path, monkeypatch)
+    capture.start()
+    try:
+        assert _wait(lambda: capture.recording), proc.commands
+        capture.tracker.identity = None  # game closed
+        capture.tracker.session = None
+        assert _wait(lambda: 'quit' in proc.commands), proc.commands
+        assert 'pause' not in proc.commands, proc.commands
+    finally:
+        capture.close()
+
+
+def test_duplicate_start_is_deduped(tmp_path, monkeypatch):
+    # Regression (df071fb): UI + hotkey both firing Start must not send two record toggles.
+    store, capture, proc = _wire(tmp_path, monkeypatch)
+    store.save_settings({'auto_record': False, 'auto_capture': False})
+    capture.start()
+    try:
+        capture.request('record')
+        capture.request('record')
+        assert _wait(lambda: capture.recording), proc.commands
+        time.sleep(1.0)
+        assert proc.commands.count('record') == 1, proc.commands
+    finally:
+        capture.close()
