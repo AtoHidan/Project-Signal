@@ -1,3 +1,7 @@
+import json
+
+import pytest
+
 from signal_studio import native_capture
 from signal_studio.capture import Capture
 from signal_studio.game_recognition import classify
@@ -59,3 +63,49 @@ def test_unrecognized_game_never_auto_captures(tmp_path):
     assert capture.tracker.current_session() is None
     assert capture.tracker.should_auto_capture(store.settings()) is False
     assert classify(probe)['kind'] == 'unknown'
+def test_tracker_target_reports_game_window(store):
+    capture = native_capture.NativeCapture(store)
+    capture.tracker.poll_interval = 0.0
+    capture.tracker.poll(now=0.0, probe=game_probe(), running_names=set())
+    target = capture.tracker.target()
+    assert target is not None and target['hwnd'] == 1 and target['exe'] == 'c:/games/cs2.exe'
+
+
+def test_begin_auto_writes_isolated_target(tmp_path, monkeypatch):
+    import io
+    store = Store(tmp_path)
+    store.save_settings({'capture_dir': '', 'reserve_gb': 0, 'capture_audio': False,
+                         'capture_microphone': False})
+    class FakeProcess:
+        def __init__(self):
+            self.stdin = io.BytesIO()
+            self.stdout = io.BytesIO(b'')
+            self.stderr = io.BytesIO()
+        def poll(self):
+            return 0
+    monkeypatch.setattr(native_capture, 'spawn', lambda *a, **k: FakeProcess())
+    fake_exe = tmp_path / 'worker.exe'
+    fake_exe.write_bytes(b'x')
+    monkeypatch.setenv('SIGNAL_NATIVE_MEDIA_EXE', str(fake_exe))
+    monkeypatch.setenv('SIGNAL_OBS_ROOT', str(tmp_path))
+    capture = native_capture.NativeCapture(store)
+    capture.begin(store.settings(), auto=True, target={'hwnd': 123, 'exe': 'c:/games/x.exe', 'title': 'X'})
+    target = json.loads((capture.folder.parent / (capture.folder.name + '.json')).read_text(encoding='utf-8'))
+    assert target['mode'] == 1 and target['hwnd'] == 123
+
+
+def test_begin_auto_refuses_without_game_window(tmp_path, monkeypatch):
+    store = Store(tmp_path)
+    store.save_settings({'capture_dir': '', 'reserve_gb': 0})
+    capture = native_capture.NativeCapture(store)
+    with pytest.raises(ValueError):
+        capture.begin(store.settings(), auto=True, target=None)
+
+
+def test_ready_event_parses_capabilities(tmp_path):
+    store = Store(tmp_path)
+    capture = native_capture.NativeCapture(store)
+    capture.event('ready', 'caps=game,pause', None)
+    assert capture.caps == {'game', 'pause'}
+    capture.event('ready', 'caps=monitor', None)
+    assert capture.caps == {'monitor'}

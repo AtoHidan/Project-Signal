@@ -3,9 +3,13 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -24,6 +28,7 @@ using namespace std::chrono_literals;
     X(obs_encoder_set_video) X(obs_encoder_set_audio) X(obs_get_video) X(obs_get_audio) \
     X(obs_output_create) X(obs_output_release) X(obs_output_set_video_encoder) X(obs_output_set_audio_encoder) \
     X(obs_output_start) X(obs_output_stop) X(obs_output_force_stop) X(obs_output_active) \
+    X(obs_output_pause_recording) X(obs_output_resume_recording) X(obs_output_get_paused) \
     X(obs_output_get_signal_handler) X(obs_output_get_proc_handler) X(obs_output_get_last_error) \
     X(obs_output_get_total_frames) X(obs_get_total_frames) X(obs_get_lagged_frames) \
     X(signal_handler_connect) X(proc_handler_call) X(calldata_get_data)
@@ -183,16 +188,46 @@ int wmain(int argc, wchar_t **argv) {
             amf |= std::string(id) == "h264_texture_amf";
         require(amf, "AMD texture AMF was not registered; no silent fallback");
         Data display{api}, desktop{api}, video{api}, audio{api}, file{api}, buffer{api};
-        DISPLAY_DEVICEA adapter{}, monitor{};
-        adapter.cb = sizeof(adapter); monitor.cb = sizeof(monitor);
-        for (DWORD i = 0; EnumDisplayDevicesA(nullptr, i, &adapter, 0); ++i) {
-            if ((adapter.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE) &&
-                EnumDisplayDevicesA(adapter.DeviceName, 0, &monitor, EDD_GET_DEVICE_INTERFACE_NAME)) break;
+        int capture_mode = 0;
+        unsigned long long target_hwnd = 0;
+        try {
+            std::ifstream target_file(out.u8string() + ".json");
+            if (target_file) {
+                const std::string text((std::istreambuf_iterator<char>(target_file)), std::istreambuf_iterator<char>());
+                auto number = [&](const std::string &key) -> unsigned long long {
+                    const auto at = text.find("\"" + key + "\"");
+                    if (at == std::string::npos) return 0;
+                    const auto colon = text.find(':', at);
+                    return colon == std::string::npos ? 0 : std::strtoull(text.c_str() + colon + 1, nullptr, 10);
+                };
+                capture_mode = static_cast<int>(number("mode"));
+                target_hwnd = number("hwnd");
+            }
+        } catch (const std::exception &) { capture_mode = 0; }
+        if (capture_mode == 1) {
+            // Automatic gameplay: capture only the target window (WGC, BitBlt fallback).
+            // Never fall back to monitor capture for automatic recording.
+            Data window{api};
+            window.str("window", std::to_string(target_hwnd));
+            window.integer("method", 1);
+            session.screen = api.obs_source_create("window_capture", "Game", window.value, nullptr);
+            if (!session.screen) {
+                window.integer("method", 0);
+                session.screen = api.obs_source_create("window_capture", "Game", window.value, nullptr);
+            }
+            require(session.screen, "Isolated game capture unavailable; automatic capture refused (no monitor fallback)");
+        } else {
+            DISPLAY_DEVICEA adapter{}, monitor{};
+            adapter.cb = sizeof(adapter); monitor.cb = sizeof(monitor);
+            for (DWORD i = 0; EnumDisplayDevicesA(nullptr, i, &adapter, 0); ++i) {
+                if ((adapter.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE) &&
+                    EnumDisplayDevicesA(adapter.DeviceName, 0, &monitor, EDD_GET_DEVICE_INTERFACE_NAME)) break;
+            }
+            require(monitor.DeviceID[0], "Cannot identify primary display");
+            display.str("monitor_id", monitor.DeviceID);
+            display.integer("method", 2); // OBS Windows Graphics Capture (explicit desktop/manual only).
+            session.screen = api.obs_source_create("monitor_capture", "Display", display.value, nullptr);
         }
-        require(monitor.DeviceID[0], "Cannot identify primary display");
-        display.str("monitor_id", monitor.DeviceID);
-        display.integer("method", 2); // OBS Windows Graphics Capture.
-        session.screen = api.obs_source_create("monitor_capture", "Display", display.value, nullptr);
         if (desktop_audio) session.audio = api.obs_source_create("wasapi_output_capture", "Desktop audio", desktop.value, nullptr);
         if (microphone) session.mic = api.obs_source_create("wasapi_input_capture", "Microphone", desktop.value, nullptr);
         require(session.screen && (!desktop_audio || session.audio) && (!microphone || session.mic), "Display or WASAPI source creation failed");
@@ -278,6 +313,7 @@ int wmain(int argc, wchar_t **argv) {
         const auto started = std::chrono::steady_clock::now();
         auto requested = started;
         bool pending = false, sent = false, stopping = false, tested_toggles = false;
+        bool replay_was_on = false;
         int requested_frames = 0;
         std::set<fs::path> previous_replays;
         std::string input;
@@ -296,9 +332,27 @@ int wmain(int argc, wchar_t **argv) {
                 if (session.replay) stop_output(session.replay, session.replay_stop, "Replay disabled");
                 else start_replay();
             }
+            if (command == 5) {
+                if (session.record && api.obs_output_active(session.record)) {
+                    api.obs_output_pause_recording(session.record);
+                    replay_was_on = session.replay != nullptr;
+                    if (session.replay) stop_output(session.replay, session.replay_stop, "Replay disabled");
+                    event("paused");
+                    std::cout << "Recording paused (focus lost)" << std::endl;
+                }
+            }
+            if (command == 6) {
+                if (session.record && api.obs_output_get_paused(session.record)) {
+                    api.obs_output_resume_recording(session.record);
+                    if (replay_was_on && !session.replay) start_replay();
+                    replay_was_on = false;
+                    event("resumed");
+                    std::cout << "Recording resumed (focus returned)" << std::endl;
+                }
+            }
             save |= command == 3;
         };
-        event("ready");
+        event("ready", capture_mode == 1 ? "caps=game,pause" : "caps=monitor");
         while (!stopping || pending) {
             const auto now = std::chrono::steady_clock::now();
             bool save = auto_save && !sent && now - started >= std::chrono::seconds(auto_save);
@@ -321,6 +375,8 @@ int wmain(int argc, wchar_t **argv) {
                         if (command == "record") action(1, save);
                         else if (command == "buffer") action(2, save);
                         else if (command == "replay") action(3, save);
+                        else if (command == "pause") action(5, save);
+                        else if (command == "resume") action(6, save);
                         else if (command == "quit") action(4, save);
                         else event("notice", "Unsupported capture command.");
                     }

@@ -64,6 +64,9 @@ class NativeCapture:
         self.markers = []
         self.tracker = SessionTracker(store)
         self.record_session = None
+        self.caps = set()
+        self.paused = False
+        self.auto_target = None
 
     @property
     def recording(self):
@@ -92,7 +95,7 @@ class NativeCapture:
         self.tracker.close()
         return not self.worker.is_alive()
 
-    def begin(self, settings):
+    def begin(self, settings, auto=False, target=None):
         exe = Path(os.environ.get('SIGNAL_NATIVE_MEDIA_EXE', ''))
         obs = Path(os.environ.get('SIGNAL_OBS_ROOT', ''))
         if os.name != 'nt' or not exe.is_absolute() or not exe.is_file() or not obs.is_absolute():
@@ -106,6 +109,13 @@ class NativeCapture:
         self.reserve = max(1, settings['reserve_gb']) * 1024**3
         if shutil.disk_usage(parent).free < self.reserve:
             raise OSError('Reserved free storage reached.')
+        if auto:
+            if not target or not target.get('hwnd'):
+                raise ValueError('Automatic capture needs a recognized game window; refusing to capture the desktop.')
+            (parent / (self.folder.name + '.json')).write_text(
+                json.dumps({'mode': 1, 'hwnd': int(target['hwnd']),
+                            'exe': os.path.basename(target.get('exe', '')),
+                            'title': target.get('title', '')}), encoding='utf-8')
         self.events = queue.Queue()
         self.imports.clear()
         self.session = self.store.execute('INSERT INTO capture_sessions(folder,state,options,started) VALUES(?,?,?,?)',
@@ -170,6 +180,14 @@ class NativeCapture:
             self.notify('Replay enabled' if self.replay else 'Replay disabled')
         elif kind == 'notice':
             self.notify(value)
+        elif kind == 'ready':
+            self.caps = {part for part in value.replace('caps=', '').split(',') if part}
+        elif kind == 'paused':
+            self.paused = True
+            self.status = 'Recording paused (game unfocused)'
+        elif kind == 'resumed':
+            self.paused = False
+            self.status = 'Recording gameplay (native OBS)'
         elif kind == 'error':
             raise OSError(value)
         return kind
@@ -219,6 +237,7 @@ class NativeCapture:
                                ('interrupted' if error else 'saved', error, time.time(), self.session))
             self.session = None
         self.record_session = None
+        self.paused = False
         self.status = 'Native capture needs attention' if error else 'Native capture ready'
         if error:
             self.notify(f'Capture failed: {error}')
@@ -258,26 +277,43 @@ class NativeCapture:
                                 want = bool(identity) and not self.tracker.paused and (
                                     settings['auto_record'] or self.tracker.should_auto_capture(settings))
                                 if switched:
-                                    # Finalize the previous game's recording before the new one starts.
-                                    action, auto_session = 'record', False
+                                    # Finalize the previous game and restart the worker on the new target.
+                                    self.finish(pool)
+                                    auto_session, idle_since = False, None
                                 elif want and not self.recording:
-                                    action, auto_session = 'record', True
-                                    self.record_session = current_session['id'] if current_session else None
-                                elif not want and auto_session:
-                                    if self.recording:
-                                        action, auto_session = 'record', False
+                                    if self.paused and 'pause' in self.caps and self.process:
+                                        self.send('resume')
+                                        self.paused = False
                                     else:
-                                        auto_session = False
-                                    auto_pause = True
+                                        action, auto_session = 'record', True
+                                        self.record_session = current_session['id'] if current_session else None
+                                        self.auto_target = self.tracker.target()
+                                elif not want and auto_session and not self.paused:
+                                    if self.recording and 'pause' in self.caps and self.process:
+                                        self.send('pause')
+                                        self.paused = True
+                                    else:
+                                        if self.recording:
+                                            action, auto_session = 'record', False
+                                        else:
+                                            auto_session = False
+                                        auto_pause = True
                                 elif want and settings['auto_replay'] and self.process and not self.replay:
                                     action = 'buffer'
+                                if current_session is None and auto_session and self.process:
+                                    # Game closed: finalize the paused/active worker.
+                                    self.finish(pool)
+                                    auto_session, idle_since = False, None
                         if action in ('record', 'buffer', 'restore-buffer'):
                             idle_since = None
                             if not self.process:
-                                self.begin(self.store.settings())
+                                self.begin(self.store.settings(), auto=auto_session, target=self.auto_target)
                                 kind, value = self.events.get(timeout=12)
                                 if self.event(kind, value, pool) != 'ready':
                                     raise OSError('Native capture did not start; see native-capture.log.')
+                                if auto_session and 'game' not in self.caps:
+                                    raise OSError('Isolated game capture unavailable in the installed worker; '
+                                                  'automatic capture refused (no desktop fallback). Rebuild the native worker.')
                             self.send('buffer' if action == 'restore-buffer' else action)
                         elif action == 'replay':
                             if self.process and self.replay:
@@ -311,7 +347,7 @@ class NativeCapture:
                             self.finish(pool)
                             idle_since = None
                         if auto_pause and not self.recording:
-                            # Automatic pause: stop the worker so replay never buffers the desktop.
+                            # No native pause support: finalize and stop so replay never buffers the desktop.
                             self.finish(pool)
                             idle_since = None
                     except Exception as exc:

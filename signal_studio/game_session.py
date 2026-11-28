@@ -34,6 +34,8 @@ class SessionTracker:
         self.focus_loss_since = None
         self.last_game_seen = 0.0
         self.paused = False
+        self.last_hwnd = 0
+        self.last_title = ''
 
     def running_names(self, now):
         if now - self.last_running_scan >= self.running_scan_interval:
@@ -102,6 +104,9 @@ class SessionTracker:
             probe = foreground()
         result = classify(probe, extra=extra, running_names=running_names, graphics=graphics)
         self.streaming = result.get('streaming_context', '') or self.streaming
+        if result.get('hwnd'):
+            self.last_hwnd = result.get('hwnd', 0)
+            self.last_title = (result.get('signals', {}) or {}).get('title', '')[:120]
         identity = None
         if result.get('key'):
             stored = self.recognizer.upsert(result)
@@ -141,6 +146,13 @@ class SessionTracker:
 
     def current_session(self):
         return self.current
+
+    def target(self):
+        """Window target for isolated capture, or None when no game window is known."""
+        identity = self.current_identity()
+        if not self.last_hwnd or identity is None:
+            return None
+        return {'hwnd': self.last_hwnd, 'exe': identity.get('exe', ''), 'title': self.last_title}
 
     def should_auto_capture(self, settings):
         identity = self.current_identity()
