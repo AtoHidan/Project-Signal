@@ -1,0 +1,75 @@
+{
+  "experiment": "Phase 4 Task 1 - Active Evidence Investigation Proof of Concept",
+  "foundation": "Alternative A (research/pipeline_reassessment/08_architecture_synthesis.md)",
+  "segment": "Rust 40-90s",
+  "source_media": "C:\\Users\\mitso\\Desktop\\Don't play Rust during School Holiday's.webm",
+  "source_media_sha256_prefix": "ab4b8952",
+  "models": {
+    "llama_server": "%LOCALAPPDATA%\\SIGNAL\\models\\llama-vulkan\\llama-server.exe",
+    "controller": "%LOCALAPPDATA%\\SIGNAL\\models\\gpt-oss\\gpt-oss-20b-MXFP4.gguf",
+    "perception": "%LOCALAPPDATA%\\SIGNAL\\models\\qwen3vl8\\Qwen3VL-8B-Instruct-Q4_K_M.gguf",
+    "perception_mmproj": "%LOCALAPPDATA%\\SIGNAL\\models\\qwen3vl8\\mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf"
+  },
+  "ffmpeg": "%USERPROFILE%\\.stacher\\ffmpeg.exe",
+  "transcript_cache": "%LOCALAPPDATA%\\Temp\\kilo\\whisper_full\\merged_transcript.json",
+  "ocr_cache": "%LOCALAPPDATA%\\Temp\\kilo\\ocr_full\\ocr_observations.json",
+  "initial_evidence": "research\\semantic_coverage_v2\\evidence_timeline.json",
+
+  "controller_runtime": {
+    "ctx": 8192,
+    "n_cpu_moe": 16,
+    "kv_cache": "f16",
+    "flash_attention": "off",
+    "slots": 1,
+    "max_tokens": 2048,
+    "temperature": 0.2,
+    "seed": 42,
+    "reasoning_effort": "low",
+    "note": "Previously validated GPT-OSS 20B low-effort configuration (Phase 3 Task 5)."
+  },
+  "perception_runtime": {
+    "ctx": 12288,
+    "ngl": 99,
+    "device": "Vulkan0",
+    "parallel": 1,
+    "threads": 6,
+    "image_min_tokens": 512,
+    "image_max_tokens": 512,
+    "video_fps": 2,
+    "note": "Qwen3-VL 8B perception runtime (semantic_coverage_v2 validated)."
+  },
+
+  "LIMITS_DECLARED_BEFORE_RUN": {
+    "max_tool_calls": 4,
+    "max_inspect_media_calls": 3,
+    "max_cumulative_inspected_seconds": 30,
+    "max_frames_per_inspect": 12,
+    "max_total_completion_tokens": 8192,
+    "max_wall_clock_seconds": 1200,
+    "max_invalid_action_retries_per_step": 2,
+    "max_loop_steps": 8,
+    "controller_max_tokens_per_step": 2048,
+    "perception_max_tokens": 1536,
+    "identical_investigation_blocklist": true,
+    "no_cpu_fallback": true,
+    "sequential_model_loading": true,
+    "simultaneous_gpt_oss_and_qwen3vl": false
+  },
+
+  "resource_safety": {
+    "min_ram_free_bytes": 4294967296,
+    "min_commit_free_bytes": 4294967296,
+    "min_vram_free_bytes": 2147483648,
+    "gpu_total_bytes": 17179869184,
+    "abort_on": ["memory_pressure", "device_loss", "timeout", "invalid_tool_behavior"],
+    "reuse": "safety controller pattern from run_coverage_v2.py / run_evaluation.py"
+  },
+
+  "conditions": {
+    "A_passive": "GPT-OSS 20B reasons once over the identical initial evidence timeline; no tools.",
+    "B_active": "GPT-OSS 20B receives identical initial evidence and may call query_evidence and inspect_media under the declared limits; genuine new perception via Qwen3-VL on model-chosen intervals."
+  },
+
+  "reasoning_objective": "Produce a grounded structured analysis of the 40-90s segment. Decide what is sufficiently supported, what remains uncertain, and (condition B only) whether to investigate further. Do not fabricate events. Preserve uncertainty. Withholding a creative decision is valid.",
+  "output_contract_ref": "research\\model_reassessment\\gpt_oss_20b_creative_evaluation\\run_evaluation.py OUTPUT_CONTRACT (10 sections)"
+}

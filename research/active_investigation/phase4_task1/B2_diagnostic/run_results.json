@@ -1,0 +1,134 @@
+{
+  "baseline": {
+    "ram_avail": 12428345344,
+    "commit_free": 13211319402,
+    "vram_used": 7126818816,
+    "ts": "2026-11-28T19:51:27Z"
+  },
+  "post": {
+    "ram_avail": 12080877568,
+    "commit_free": 13228499271,
+    "vram_used": 7010222080,
+    "peak_vram": 13312503808,
+    "peak_ram_used": 23024349184
+  },
+  "results": {
+    "B": {
+      "condition": "B",
+      "final_answer": "{\"action\":\"final\",\"answer\":\"{\\n  \\\"1. SUPPORTED_FACTUAL_OBSERVATIONS\\\": [\\n    \\\"41.0s: First-person view, bow drawn, aiming at character on wooden structure; HUD shows STARVING 31.\\\",\\n    \\\"45.0s: View looking up at wooden structure; character with dark hair; bow still drawn.\\\",\\n    \\\"49.0s: Close‑up of person’s face, dark hair, white shirt, smiling.\\\",\\n    \\\"51.0s: Person lying prone on wooden structure; player’s hand and bow visible; HUD shows STARVING 28.\\\",\\n    \\\"55.0s: Player holding drawn bow; person running on ground below.\\\",\\n    \\\"60.0s: Player on wooden structure overlooking water; character lying prone; HUD shows LOOT and STARVING 26.\\\",\\n    \\\"65.0s: Inventory screen for character 'Joseph'; items listed; HUD shows STARVING 26.\\\",\\n    \\\"69.0s: First‑person view, holding weapon; HUD shows UPKEEP TIME 3 days, BUILDING PRIVILEGE 92, STARVING 294.\\\",\\n    \\\"71.0s: Inventory screen; STARVING 7.\\\",\\n    \\\"75.0s: Third‑person view of tall metal tower; HUD shows STARVING 7.\\\",\\n    \\\"81.0s: Outdoor environment with red metal structure; HUD shows STARVING 7, health 82.\\\",\\n    \\\"85.0s: Inventory screen for 'Joseph'; STARVING 7.\\\",\\n    \\\"89.0s: Player crouched behind low structure, crosshair on grass.\\\"]\\n  ,\\n  \\\"2. TEMPORAL_SEQUENCE\\\": [\\n    \\\"41.0s: Player aims bow at character on wooden structure.\\\",\\n    \\\"45.0s: Player still aiming; character visible.\\\",\\n    \\\"49.0s: Cutaway to player’s face.\\\",\\n    \\\"51.0s: Character lies prone; player still holding bow.\\\",\\n    \\\"55.0s: Character runs away; player still holding bow.\\\",\\n    \\\"60.0s: Player interacts with character Joseph; inventory screen appears.\\\",\\n    \\\"65.0s: Inventory screen for Joseph remains.\\\",\\n    \\\"69.0s: Player in field, HUD shows high starvation.\\\",\\n    \\\"71.0s: Inventory screen; player comments on unexpected event.\\\",\\n    \\\"75.0s: Third‑person view of tower.\\\",\\n    \\\"79.0s: First‑person view of tower.\\\",\\n    \\\"81.0s: Player reacts to something.\\\",\\n    \\\"85.0s: Inventory screen for Joseph.\\\",\\n    \\\"89.0s: Player crouches behind structure.\\\"]\\n  ,\\n  \\\"3. ACTOR_ROLES_AND_VIEWPOINT\\\": [\\n    \\\"Player: first‑person shooter, holds bow, interacts with NPC Joseph.\\\",\\n    \\\"NPC: character on wooden structure, later lying prone, later running.\\\",\\n    \\\"Camera: shifts between first‑person and third‑person.\\\"]\\n  ,\\n  \\\"4. NARRATIVE_SIGNIFICANCE\\\": [\\n    \\\"The segment depicts a tense encounter where the player confronts an NPC, possibly hostile, and then interacts with them as a teammate.\\\",\\n    \\\"The high starvation value suggests a survival context, adding urgency to the encounter.\\\"]\\n  ,\\n  \\\"5. HUMOR_MECHANISM\\\": \\\"N/A (no clear comedic device observed).\\\"\\n  ,\\n  \\\"6. EDITORIAL_INTENT\\\": [\\n    \\\"Cutaway to player’s face at 49.0s likely to emphasize reaction or add dramatic emphasis.\\\",\\n    \\\"Switching between first‑person and third‑person may aim to show perspective change or highlight environment.\\\"]\\n  ,\\n  \\\"7. CREATIVE_EDITING_OPPORTUNITY\\\": \\\"Leave the cutaway at 49.0s untouched; it provides a natural pause and visual variety.\\\"\\n  ,\\n  \\\"8. EVIDENCE_PER_DECISION\\\": [\\n    \\\"Cutaway decision: 49.0s visual observation.\\\",\\n    \\\"Perspective switch: 55.0s and 75.0s visual observations.\\\"]\\n  ,\\n  \\\"9. CONTRADICTIONS_AND_UNCERTAINTY\\\": [\\n    \\\"Cause of starvation increase from 26 to 294 between 60.0s and 69.0s is unknown.\\\",\\n    \\\"Exact nature of the 'money' mentioned at 71.0s and the event of 'somebody flying down' are not visually confirmed.\\\",\\n    \\\"Reason for player’s reaction at 81.0s is unclear.\\\"]\\n  ,\\n  \\\"10. RECOMMENDATION\\\": \\\"Retain the segment as is; no trimming or rearrangement needed.\\\"\\n}\"}",
+      "forced_final": true,
+      "budget": {
+        "tool_calls": 0,
+        "inspect_calls": 0,
+        "inspected_seconds": 0.0,
+        "completion_tokens": 1376,
+        "loop_steps": 1,
+        "invalid_retries": 2
+      },
+      "inspected_intervals": [],
+      "wall_clock_s": 63.12
+    }
+  },
+  "persistence": {
+    "reopened_count": 45,
+    "conflict_groups": {
+      "cg_rust_40_90s_41_inference_inference": 2,
+      "cg_rust_40_90s_49_visual_observation": 2,
+      "cg_rust_40_90s_51_inference_inference": 2,
+      "cg_rust_40_90s_60_inference_inference": 3,
+      "cg_rust_40_90s_71_inference_inference": 2,
+      "cg_rust_40_90s_81_inference_inference": 2
+    }
+  },
+  "limits": {
+    "max_tool_calls": 4,
+    "max_inspect_media_calls": 3,
+    "max_cumulative_inspected_seconds": 30,
+    "max_frames_per_inspect": 12,
+    "max_total_completion_tokens": 8192,
+    "max_wall_clock_seconds": 1200,
+    "max_invalid_action_retries_per_step": 2,
+    "max_loop_steps": 8,
+    "controller_max_tokens_per_step": 2048,
+    "perception_max_tokens": 1536,
+    "identical_investigation_blocklist": true,
+    "no_cpu_fallback": true,
+    "sequential_model_loading": true,
+    "simultaneous_gpt_oss_and_qwen3vl": false
+  },
+  "config": {
+    "experiment": "Phase 4 Task 1 - Active Evidence Investigation Proof of Concept",
+    "foundation": "Alternative A (research/pipeline_reassessment/08_architecture_synthesis.md)",
+    "segment": "Rust 40-90s",
+    "source_media": "C:\\Users\\mitso\\Desktop\\Don't play Rust during School Holiday's.webm",
+    "source_media_sha256_prefix": "ab4b8952",
+    "models": {
+      "llama_server": "%LOCALAPPDATA%\\SIGNAL\\models\\llama-vulkan\\llama-server.exe",
+      "controller": "%LOCALAPPDATA%\\SIGNAL\\models\\gpt-oss\\gpt-oss-20b-MXFP4.gguf",
+      "perception": "%LOCALAPPDATA%\\SIGNAL\\models\\qwen3vl8\\Qwen3VL-8B-Instruct-Q4_K_M.gguf",
+      "perception_mmproj": "%LOCALAPPDATA%\\SIGNAL\\models\\qwen3vl8\\mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf"
+    },
+    "ffmpeg": "%USERPROFILE%\\.stacher\\ffmpeg.exe",
+    "transcript_cache": "%LOCALAPPDATA%\\Temp\\kilo\\whisper_full\\merged_transcript.json",
+    "ocr_cache": "%LOCALAPPDATA%\\Temp\\kilo\\ocr_full\\ocr_observations.json",
+    "initial_evidence": "research\\semantic_coverage_v2\\evidence_timeline.json",
+    "controller_runtime": {
+      "ctx": 8192,
+      "n_cpu_moe": 16,
+      "kv_cache": "f16",
+      "flash_attention": "off",
+      "slots": 1,
+      "max_tokens": 2048,
+      "temperature": 0.2,
+      "seed": 42,
+      "reasoning_effort": "low",
+      "note": "Previously validated GPT-OSS 20B low-effort configuration (Phase 3 Task 5)."
+    },
+    "perception_runtime": {
+      "ctx": 12288,
+      "ngl": 99,
+      "device": "Vulkan0",
+      "parallel": 1,
+      "threads": 6,
+      "image_min_tokens": 512,
+      "image_max_tokens": 512,
+      "video_fps": 2,
+      "note": "Qwen3-VL 8B perception runtime (semantic_coverage_v2 validated)."
+    },
+    "LIMITS_DECLARED_BEFORE_RUN": {
+      "max_tool_calls": 4,
+      "max_inspect_media_calls": 3,
+      "max_cumulative_inspected_seconds": 30,
+      "max_frames_per_inspect": 12,
+      "max_total_completion_tokens": 8192,
+      "max_wall_clock_seconds": 1200,
+      "max_invalid_action_retries_per_step": 2,
+      "max_loop_steps": 8,
+      "controller_max_tokens_per_step": 2048,
+      "perception_max_tokens": 1536,
+      "identical_investigation_blocklist": true,
+      "no_cpu_fallback": true,
+      "sequential_model_loading": true,
+      "simultaneous_gpt_oss_and_qwen3vl": false
+    },
+    "resource_safety": {
+      "min_ram_free_bytes": 4294967296,
+      "min_commit_free_bytes": 4294967296,
+      "min_vram_free_bytes": 2147483648,
+      "gpu_total_bytes": 17179869184,
+      "abort_on": [
+        "memory_pressure",
+        "device_loss",
+        "timeout",
+        "invalid_tool_behavior"
+      ],
+      "reuse": "safety controller pattern from run_coverage_v2.py / run_evaluation.py"
+    },
+    "conditions": {
+      "A_passive": "GPT-OSS 20B reasons once over the identical initial evidence timeline; no tools.",
+      "B_active": "GPT-OSS 20B receives identical initial evidence and may call query_evidence and inspect_media under the declared limits; genuine new perception via Qwen3-VL on model-chosen intervals."
+    },
+    "reasoning_objective": "Produce a grounded structured analysis of the 40-90s segment. Decide what is sufficiently supported, what remains uncertain, and (condition B only) whether to investigate further. Do not fabricate events. Preserve uncertainty. Withholding a creative decision is valid.",
+    "output_contract_ref": "research\\model_reassessment\\gpt_oss_20b_creative_evaluation\\run_evaluation.py OUTPUT_CONTRACT (10 sections)"
+  }
+}

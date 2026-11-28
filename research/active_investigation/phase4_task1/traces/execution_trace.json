@@ -1,0 +1,28 @@
+[
+  {
+    "event": "A_final",
+    "usage": {
+      "prompt_tokens": 2275,
+      "completion_tokens": 1431,
+      "total_tokens": 3706,
+      "latency_s": 54.642,
+      "finish_reason": "stop"
+    }
+  },
+  {
+    "event": "B_controller",
+    "step": 1,
+    "usage": {
+      "prompt_tokens": 2449,
+      "completion_tokens": 1636,
+      "total_tokens": 4085,
+      "latency_s": 65.674,
+      "finish_reason": "stop"
+    },
+    "content_excerpt": "{\"action\":\"final\",\"answer\":\"{\\\"1. SUPPORTED_FACTUAL_OBSERVATIONS\\\":[{\\\"timestamp\\\":\\\"41.0s\\\",\\\"detail\\\":\\\"First-person view, bow drawn, player aiming at character on wooden structure. Compass HUD visible. STARVING 31.\\\"},{\\\"timestamp\\\":\\\"45.0s\\\",\\\"detail\\\":\\\"View looking up at wooden structure, character with dark hair on structure, bow still drawn, arrow nocked.\\\"},{\\\"timestamp\\\":\\\"49.0s\\\",\\\"detail\\\":\\\"Close-up of person's face, dark hair, white shirt, smiling broadly. Dark background.\\\"},{\\\"timestamp\\\":\\\"51.0s\\\",\\\"detail\\\":\\\"Person lying prone on wooden structure. Body of water, green terrai"
+  },
+  {
+    "event": "B_final",
+    "step": 1
+  }
+]

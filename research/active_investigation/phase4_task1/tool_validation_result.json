@@ -1,0 +1,207 @@
+{
+  "test_interval": [
+    50.0,
+    56.0
+  ],
+  "focus": "determine the state of the prone person and whether anyone is running",
+  "frames": [
+    48.0,
+    48.83,
+    49.67,
+    50.5,
+    51.33,
+    52.17,
+    53.0,
+    53.83,
+    54.67,
+    55.5,
+    56.33,
+    57.17
+  ],
+  "perception": {
+    "latency_s": 53.439,
+    "finish_reason": "stop",
+    "total_tokens": 6508,
+    "parsed_ok": true,
+    "raw_excerpt": "{\n \"directly_observed\": [\n  \"A first-person view of a player holding a bow on a wooden structure with metal beams.\",\n  \"A character lying on a wooden platform, then getting up and running away.\",\n  \"A close-up of a character's face with darkened lips and an intense expression.\",\n  \"An inventory screen showing a character named 'Joseph' with various items, including weapons and supplies.\",\n  \"A player's hunger bar is visible, showing 'STARVING' with a low value.\",\n  \"The environment includes grassy areas, trees, and a body of water with a lighthouse in the distance.\",\n  \"The player is interacting with the inventory, moving items between sections.\",\n  \"The player is looking down at the character who was lying down, then watching them run away.\"\n ],\n \"inferences\": [\n  \"The player is likely in"
+  },
+  "new_evidence_ids": [
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60,
+    61,
+    62,
+    63,
+    64
+  ],
+  "count_before": 45,
+  "count_after": 64,
+  "new_evidence_persisted_after_reopen": 19,
+  "new_rows": [
+    {
+      "id": 46,
+      "kind": "observation",
+      "modality": "visual",
+      "timestamp_s": 53.0,
+      "text": "A first-person view of a player holding a bow on a wooden structure with metal beams.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 47,
+      "kind": "observation",
+      "modality": "visual",
+      "timestamp_s": 53.0,
+      "text": "A character lying on a wooden platform, then getting up and running away.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 48,
+      "kind": "observation",
+      "modality": "visual",
+      "timestamp_s": 53.0,
+      "text": "A close-up of a character's face with darkened lips and an intense expression.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 49,
+      "kind": "observation",
+      "modality": "visual",
+      "timestamp_s": 53.0,
+      "text": "An inventory screen showing a character named 'Joseph' with various items, including weapons and supplies.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 50,
+      "kind": "observation",
+      "modality": "visual",
+      "timestamp_s": 53.0,
+      "text": "A player's hunger bar is visible, showing 'STARVING' with a low value.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 51,
+      "kind": "observation",
+      "modality": "visual",
+      "timestamp_s": 53.0,
+      "text": "The environment includes grassy areas, trees, and a body of water with a lighthouse in the distance.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 52,
+      "kind": "observation",
+      "modality": "visual",
+      "timestamp_s": 53.0,
+      "text": "The player is interacting with the inventory, moving items between sections.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 53,
+      "kind": "observation",
+      "modality": "visual",
+      "timestamp_s": 53.0,
+      "text": "The player is looking down at the character who was lying down, then watching them run away.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 54,
+      "kind": "inference",
+      "modality": "visual",
+      "timestamp_s": 53.0,
+      "text": "The player is likely in a survival game where managing resources and hunger is important.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 55,
+      "kind": "inference",
+      "modality": "visual",
+      "timestamp_s": 53.0,
+      "text": "The character who was lying down is now running away, suggesting a hostile or escape scenario.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 56,
+      "kind": "inference",
+      "modality": "visual",
+      "timestamp_s": 53.0,
+      "text": "The close-up of the character's face with darkened lips may indicate a special ability or status effect.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 57,
+      "kind": "inference",
+      "modality": "visual",
+      "timestamp_s": 53.0,
+      "text": "The inventory screen suggests the player has recently looted or interacted with a character or object.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 58,
+      "kind": "inference",
+      "modality": "visual",
+      "timestamp_s": 53.0,
+      "text": "The player's hunger bar is low, indicating they need to find food soon.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 59,
+      "kind": "inference",
+      "modality": "visual",
+      "timestamp_s": 53.0,
+      "text": "The character running away may be a non-player character (NPC) or another player, and the player is reacting to their actions.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 60,
+      "kind": "uncertainty",
+      "modality": "visual",
+      "timestamp_s": 53.0,
+      "text": "The exact nature of the character's darkened lips and intense expression is unclear.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 61,
+      "kind": "uncertainty",
+      "modality": "visual",
+      "timestamp_s": 53.0,
+      "text": "The relationship between the player and the character who is running away is not specified.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 62,
+      "kind": "uncertainty",
+      "modality": "visual",
+      "timestamp_s": 53.0,
+      "text": "The reason for the character's actions (running away) is not explicitly shown.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 63,
+      "kind": "uncertainty",
+      "modality": "visual",
+      "timestamp_s": 53.0,
+      "text": "The context of the inventory screen and its relation to the player's current actions is not fully clear.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 64,
+      "kind": "observation",
+      "modality": "transcript",
+      "timestamp_s": 53.0,
+      "text": "The transcript 'He's got a gun! Bro, he's a rat.' aligns with the visual of a character running away after being seen lying down, suggesting a hostile or unexpected encounter. The player's reaction to",
+      "provenance": "inspect_media"
+    }
+  ],
+  "note": "interval chosen by test harness to exercise the tool; not a controller decision; not part of A/B"
+}

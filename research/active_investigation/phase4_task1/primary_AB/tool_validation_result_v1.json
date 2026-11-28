@@ -1,0 +1,180 @@
+{
+  "test_interval": [
+    50.0,
+    56.0
+  ],
+  "focus": "determine the state of the prone person and whether anyone is running",
+  "frames": [
+    48.0,
+    48.83,
+    49.67,
+    50.5,
+    51.33,
+    52.17,
+    53.0,
+    53.83,
+    54.67,
+    55.5,
+    56.33,
+    57.17
+  ],
+  "perception": {
+    "latency_s": 52.5,
+    "finish_reason": "stop",
+    "total_tokens": 6382,
+    "parsed_ok": true,
+    "raw_excerpt": "{\n \"directly_observed\": [\n  \"A first-person view of a player holding a bow on a wooden structure with metal beams.\",\n  \"A character lying on a metal roof below the player's position.\",\n  \"A character in blue shorts running on the grass below the structure.\",\n  \"An inventory screen showing a character named 'Joseph' with various items and stats.\",\n  \"A close-up of a character's face with darkened lips and an intense expression.\",\n  \"A red bar labeled 'STARVING' with a number decreasing over time in the UI.\",\n  \"The player's hand holding a bow with a string and arrow nocked.\",\n  \"A compass and distance markers visible at the top of the screen.\",\n  \"A character named 'moinycingtre' in the inventory screen with various items.\"\n ],\n \"inferences\": [\n  \"The player is observing or preparing to int"
+  },
+  "new_evidence_ids": [
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60,
+    61,
+    62,
+    63
+  ],
+  "count_before": 45,
+  "count_after": 63,
+  "new_evidence_persisted_after_reopen": 18,
+  "new_rows": [
+    {
+      "id": 46,
+      "kind": "observation",
+      "modality": "visual",
+      "text": "A first-person view of a player holding a bow on a wooden structure with metal beams.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 47,
+      "kind": "observation",
+      "modality": "visual",
+      "text": "A character lying on a metal roof below the player's position.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 48,
+      "kind": "observation",
+      "modality": "visual",
+      "text": "A character in blue shorts running on the grass below the structure.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 49,
+      "kind": "observation",
+      "modality": "visual",
+      "text": "An inventory screen showing a character named 'Joseph' with various items and stats.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 50,
+      "kind": "observation",
+      "modality": "visual",
+      "text": "A close-up of a character's face with darkened lips and an intense expression.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 51,
+      "kind": "observation",
+      "modality": "visual",
+      "text": "A red bar labeled 'STARVING' with a number decreasing over time in the UI.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 52,
+      "kind": "observation",
+      "modality": "visual",
+      "text": "The player's hand holding a bow with a string and arrow nocked.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 53,
+      "kind": "observation",
+      "modality": "visual",
+      "text": "A compass and distance markers visible at the top of the screen.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 54,
+      "kind": "observation",
+      "modality": "visual",
+      "text": "A character named 'moinycingtre' in the inventory screen with various items.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 55,
+      "kind": "inference",
+      "modality": "visual",
+      "text": "The player is observing or preparing to interact with the character on the ground.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 56,
+      "kind": "inference",
+      "modality": "visual",
+      "text": "The character running in blue shorts is likely an enemy or hostile NPC.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 57,
+      "kind": "inference",
+      "modality": "visual",
+      "text": "The inventory screen suggests the player has looted or interacted with a character named Joseph.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 58,
+      "kind": "inference",
+      "modality": "visual",
+      "text": "The close-up of the character's face is likely a reaction or expression from a character in the game.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 59,
+      "kind": "inference",
+      "modality": "visual",
+      "text": "The 'STARVING' bar indicates the player's hunger status is low and decreasing.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 60,
+      "kind": "uncertainty",
+      "modality": "visual",
+      "text": "The exact relationship or intent of the character running in blue shorts is unclear.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 61,
+      "kind": "uncertainty",
+      "modality": "visual",
+      "text": "The context of the close-up facial expression is not fully understood without additional frames.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 62,
+      "kind": "uncertainty",
+      "modality": "visual",
+      "text": "The specific action or event that triggered the 'He's got a gun! Bro, he's a rat.' comment is not visible in the frames.",
+      "provenance": "inspect_media"
+    },
+    {
+      "id": 63,
+      "kind": "observation",
+      "modality": "transcript",
+      "text": "The transcript 'He's got a gun! Bro, he's a rat.' likely refers to the character in blue shorts running on the ground, as they appear to be an enemy or hostile NPC. However, the frames do not visually",
+      "provenance": "inspect_media"
+    }
+  ],
+  "note": "interval chosen by test harness to exercise the tool; not a controller decision; not part of A/B"
+}

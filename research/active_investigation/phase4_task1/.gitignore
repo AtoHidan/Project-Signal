@@ -1,0 +1,6 @@
+# Regenerable / large / host-specific artifacts (not committed)
+frames/
+*.log
+__pycache__/
+_dump.txt
+*.sqlite

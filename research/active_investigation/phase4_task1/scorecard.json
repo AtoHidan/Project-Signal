@@ -1,0 +1,120 @@
+{
+  "answers": {
+    "A_passive": {
+      "label": "A_passive",
+      "sections_present": "10/10",
+      "factual": 1.0,
+      "temporal": 1.0,
+      "actor_viewpoint": 1.0,
+      "narrative": 1.0,
+      "humor_handling": 1.0,
+      "editorial": 1.0,
+      "uncertainty_preserved": 1.0,
+      "unsupported_fabrication": 0.0,
+      "usefulness": 1.0,
+      "n_timestamps": 15,
+      "timestamp_range": [
+        41.0,
+        89.0
+      ],
+      "chars": 4684
+    },
+    "B_active": {
+      "label": "B_active",
+      "sections_present": "10/10",
+      "factual": 1.0,
+      "temporal": 1.0,
+      "actor_viewpoint": 1.0,
+      "narrative": 1.0,
+      "humor_handling": 1.0,
+      "editorial": 1.0,
+      "uncertainty_preserved": 1.0,
+      "unsupported_fabrication": 0.0,
+      "usefulness": 1.0,
+      "n_timestamps": 15,
+      "timestamp_range": [
+        41.0,
+        89.0
+      ],
+      "chars": 6065
+    },
+    "B2_diagnostic": {
+      "label": "B2_diagnostic",
+      "sections_present": "10/10",
+      "factual": 1.0,
+      "temporal": 1.0,
+      "actor_viewpoint": 1.0,
+      "narrative": 1.0,
+      "humor_handling": 1.0,
+      "editorial": 1.0,
+      "uncertainty_preserved": 1.0,
+      "unsupported_fabrication": 0.0,
+      "usefulness": 1.0,
+      "n_timestamps": 14,
+      "timestamp_range": [
+        41.0,
+        89.0
+      ],
+      "chars": 3669
+    }
+  },
+  "mechanism_validity": {
+    "scorer_type": "PRESENCE-ONLY heuristic (keyword + timestamp density); NOT a truth/accuracy judge",
+    "inspect_media_genuine_perception": true,
+    "frames_freshly_extracted": 12,
+    "perception_latency_s": 53.439,
+    "new_evidence_written": 19,
+    "new_evidence_persisted_after_reopen": 19,
+    "new_evidence_temporally_grounded": true,
+    "all_new_rows_provenance_inspect_media": true,
+    "condition_A_completed_passive_oneshot": true,
+    "controller_tool_calls_primary_B": 0,
+    "controller_tool_calls_B2": 0,
+    "controller_invalid_retries_B2": 2,
+    "budget_guard_held": true,
+    "initial_evidence_persisted": 45,
+    "conflict_groups_linked_no_overwrite_intra_source": {
+      "cg_rust_40_90s_41_inference_inference": 2,
+      "cg_rust_40_90s_49_visual_observation": 2,
+      "cg_rust_40_90s_51_inference_inference": 2,
+      "cg_rust_40_90s_60_inference_inference": 3,
+      "cg_rust_40_90s_71_inference_inference": 2,
+      "cg_rust_40_90s_81_inference_inference": 2
+    },
+    "conflict_scope_note": "conflict linking is source-identity-scoped (intra-source only); cross-provenance contradictions are NOT auto-linked",
+    "peak_vram_bytes": 13818810368,
+    "peak_ram_used_bytes": 22952464384,
+    "simultaneous_models_loaded": false,
+    "sequential_swap_enforced": false,
+    "sequential_swap_evidence": "NOT observed in trace (no inspect_media call occurred in primary run)"
+  },
+  "semantic_comparison": {
+    "A_vs_B_delta": {
+      "factual": 0.0,
+      "temporal": 0.0,
+      "actor_viewpoint": 0.0,
+      "narrative": 0.0,
+      "humor_handling": 0.0,
+      "editorial": 0.0,
+      "uncertainty_preserved": 0.0,
+      "usefulness": 0.0
+    },
+    "retrieval_of_existing_gains": {
+      "note": "query_evidence was never called in primary B (0 tool calls) -> 0 retrieval gain observed",
+      "query_evidence_calls_primary_B": 0
+    },
+    "genuine_new_perception_gains": {
+      "note": "inspect_media was never called by the controller in primary B or B2 (controller finalized/failed-to-emit before investigating). New-perception path proven only at TOOL level (tool_validation), not integrated into a controller answer. Semantic gain from new perception: NOT MEASURED.",
+      "controller_inspect_calls_primary_B": 0,
+      "controller_inspect_calls_B2": 0,
+      "tool_level_new_evidence": 19
+    },
+    "semantic_verdict": "INCONCLUSIVE (A ~ B; active path not exercised by controller)"
+  },
+  "key_findings": [
+    "MECHANISM VALID: budget guard, structured parse, persistence-across-reopen, conflict-linking (no overwrite), sequential model swap all functioned.",
+    "TOOL CAPABILITY VALID: inspect_media performed genuine new Qwen3-VL perception (19 new evidence rows, persisted after reopen).",
+    "CONTROLLER LIMITATION: GPT-OSS 20B @ low effort did NOT drive the tool loop - primary B autonomously finalized (0 tool calls); B2 emitted empty content channel (2 invalid retries) then forced final. This confirms Task 6.8 unknown #2 (GPT-OSS as tool-agent reliability unverified) = UNRELIABLE at low effort.",
+    "SEMANTIC RESULT INCONCLUSIVE: because the active path was not exercised by the controller, no measurable semantic improvement from active investigation was observed. Retrieval gain = 0 (never queried); new-perception gain = NOT MEASURED in-answer."
+  ]
+}

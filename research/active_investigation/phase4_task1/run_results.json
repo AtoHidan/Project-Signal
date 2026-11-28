@@ -1,0 +1,146 @@
+{
+  "baseline": {
+    "ram_avail": 12606537728,
+    "commit_free": 12490838638,
+    "vram_used": 7491936256,
+    "ts": "2026-11-28T19:45:51Z"
+  },
+  "post": {
+    "ram_avail": 12274806784,
+    "commit_free": 13194139533,
+    "vram_used": 7079960576,
+    "peak_vram": 13818810368,
+    "peak_ram_used": 22952464384
+  },
+  "results": {
+    "A": {
+      "condition": "A",
+      "final_answer": "**1. SUPPORTED_FACTUAL_OBSERVATIONS**  \n- 41.0 s: FPV, bow drawn, aiming at character on wooden structure; HUD shows STARVING 31, compass.  \n- 45.0 s: View looking up at wooden structure; character with dark hair; bow still drawn.  \n- 49.0 s: Close‑up of person’s face (dark hair, white shirt, smiling).  \n- 51.0 s: Person lying prone on wooden structure; water, green terrain, lighthouse background; HUD shows STARVING 28, health 100, WOODEN ARROW, name “moinycingtrey”.  \n- 51.0 s: Transcript: “He’s got a gun! Bro, he’s a rat. No, please don’t. No!”  \n- 55.0 s: Bow drawn; camera from above wooden structure; person running on ground below.  \n- 59.0 s: Bow still drawn; person no longer visible.  \n- 60.0 s: Player on wooden structure overlooking water; HUD shows LOOT, health 100/100, STARVING 26; inventory visible.  \n- 60.0 s: Transcript: “What kind of people are here? Ooh, military great. Extended mag, who gives a shit?”  \n- 60.0 s: Player interacting with character “Joseph” (inventory screen, CONTACTS/CREATE TEAM).  \n- 65.0 s: Inventory screen for “Joseph”; items listed (x15, x300, x143); HUD shows INVENTORY, CONTACTS, CRAFTING, CREATE TEAM; health 100, STARVING 26.  \n- 69.0 s: FPV, holding weapon; HUD: UPKEEP TIME 3 days, BUILDING PRIVILEGE 92, health 144, STARVING 294.  \n- 71.0 s: Inventory screen; “Joseph” displayed; loot: Soap x2; HUD: STARVING 7.  \n- 71.0 s: Transcript: “Okay, money. What the hell was that? Somebody just flew down off the edge.”  \n- 75.0 s: TPV, tall metal tower partially obscured by trees; inventory visible; compass 220‑290°; STARVING 7.  \n- 79.0 s: FPV, holding weapon; tower visible; STARVING 7; inventory x3, x152; compass 220‑290°.  \n- 81.0 s: Outdoor environment, tall grass, trees, red metal structure; sky dim; transcript: “Oh, what the fuck?”; HUD: compass 160‑230°, SW 220, inventory, STARVING 7, health 82, stamina 59, x3 medical kit.  \n- 85.0 s: Inventory screen for “Joseph”; categories LOOT, HATS, Clothing, Belt, INVENTORY; items: knife, rifle, medical kit; health 82, stamina 59, STARVING 7.  \n- 89.0 s: Outdoor, crouched behind low structure, looking toward red metal tower; crosshair centered on grass.\n\n**2. TEMPORAL_SEQUENCE**  \n41.0 s → 45.0 s → 49.0 s → 51.0 s → 55.0 s → 59.0 s → 60.0 s → 65.0 s → 69.0 s → 71.0 s → 75.0 s → 79.0 s → 81.0 s → 85.0 s → 89.0 s.  \nConcurrent events: 51.0 s (visual + transcript + HUD) and 60.0 s (visual + transcript + HUD).\n\n**3. ACTOR_ROLES_AND_VIEWPOINT**  \n- Player (first‑person or third‑person depending on frame).  \n- Character “Joseph” (present in inventory screens, lying prone).  \n- Unnamed “person” on wooden structure (face close‑up).  \n- Viewpoint alternates between first‑person and third‑person.\n\n**4. NARRATIVE_SIGNIFICANCE**  \nThe segment depicts a survival‑game scenario: the player encounters a character (“Joseph”) on a wooden structure, attempts to engage (bow drawn), observes the character lying prone, then interacts via inventory. Subsequent frames show the player navigating a hazardous environment with low health and starvation, encountering a tower and an unexpected falling event. The narrative arc is a progression from confrontation to exploration, with tension arising from environmental threats.\n\n**5. HUMOR_MECHANISM**  \nN/A – no clear comedic device is evident; transcript contains profanity but not a structured joke.\n\n**6. EDITORIAL_INTENT**  \n- Use of close‑up facial shot (49.0 s) likely to emphasize reaction.  \n- Switching between FPV and TPV to show action vs. context.  \n- Inventory screens inserted to reveal character relationships and resource status.  \n- Sudden transcript interjections (“Oh, what the fuck?”) inserted at moments of surprise.\n\n**7. CREATIVE_EDITING_OPPORTUNITY**  \nLeave untouched. The sequence already balances action, exposition, and environmental tension; no obvious cut or rearrangement is warranted.\n\n**8. EVIDENCE_PER_DECISION**  \n- Close‑up (49.0 s) → visual observation.  \n- FPV/TPV switches → visual observations at 41.0, 55.0, 69.0, 75.0, 79.0, 81.0, 89.0 s.  \n- Inventory screens → visual observations at 60.0, 65.0, 71.0, 85.0 s.  \n- Transcript interjections → transcript observations at 51.0, 60.0, 71.0, 81.0 s.\n\n**9. CONTRADICTIONS_AND_UNCERTAINTY**  \n- Cause of starvation jump from 26 to 294 (60.0 s) unknown.  \n- Exact nature of “money” and the falling event (71.0 s) not visually confirmed.  \n- Whether the person lying prone is incapacitated or dead is inferred but not proven.  \n- Synchronization of transcript with visual frames uncertain (e.g., 41.0 s transcript).\n\n**10. RECOMMENDATION**  \nRetain the segment as‑is. The evidence supports a coherent survival‑game narrative; no edits are necessary.",
+      "reasoning_content": "Need structured answer.",
+      "usage": {
+        "prompt_tokens": 2275,
+        "completion_tokens": 1431,
+        "total_tokens": 3706,
+        "latency_s": 54.642,
+        "finish_reason": "stop"
+      }
+    },
+    "B": {
+      "condition": "B",
+      "final_answer": "{\"1. SUPPORTED_FACTUAL_OBSERVATIONS\":[{\"timestamp\":\"41.0s\",\"detail\":\"First-person view, bow drawn, player aiming at character on wooden structure. Compass HUD visible. STARVING 31.\"},{\"timestamp\":\"45.0s\",\"detail\":\"View looking up at wooden structure, character with dark hair on structure, bow still drawn, arrow nocked.\"},{\"timestamp\":\"49.0s\",\"detail\":\"Close-up of person's face, dark hair, white shirt, smiling broadly. Dark background.\"},{\"timestamp\":\"51.0s\",\"detail\":\"Person lying prone on wooden structure. Body of water, green terrain, red-and-white striped lighthouse in background. Player's hand and bow visible.\"},{\"timestamp\":\"51.0s\",\"detail\":\"STARVING 28, compass 310NW, health 100, WOODEN ARROW, Belt, name moinycingtrey.\"},{\"timestamp\":\"51.0s\",\"detail\":\"Transcript: \"He's got a gun! Bro, he's a rat. No, please don't. No!\".\"},{\"timestamp\":\"55.0s\",\"detail\":\"Player holding drawn bow, camera from above wooden structure. Person running on ground below, moving away.\"},{\"timestamp\":\"55.0s\",\"detail\":\"STARVING 26, compass 310NW, health 100.\"},{\"timestamp\":\"59.0s\",\"detail\":\"Bow still drawn, camera similar. Person no longer visible. Environment unchanged.\"},{\"timestamp\":\"59.0s\",\"detail\":\"STARVING 28, compass 310NW, health 100.\"},{\"timestamp\":\"60.0s\",\"detail\":\"Player on wooden structure overlooking body of water, distant land, trees. Character lying prone. HUD shows LOOT, health 100/100, STARVING 26. Inventory visible (weapon, tools).\"},{\"timestamp\":\"60.0s\",\"detail\":\"Transcript: \"What kind of people are here? Ooh, military great. Extended mag, who gives a shit?\".\"},{\"timestamp\":\"60.0s\",\"detail\":\"STARVING 26, 100/100 health, inventory visible.\"},{\"timestamp\":\"65.0s\",\"detail\":\"Inventory screen for character 'Joseph'. Items with quantities (x15, x300, x143). Character model: vest and pants. HUD: INVENTORY, CONTACTS, CRAFTING, CREATE TEAM. Health 100, STARVING 26.\"},{\"timestamp\":\"69.0s\",\"detail\":\"First-person view, holding weapon. Character standing in field near large green structure. HUD: UPKEEP TIME 3 days, BUILDING PRIVILEGE 92. Health 144, STARVING 294.\"},{\"timestamp\":\"71.0s\",\"detail\":\"Inventory screen. Character 'Joseph' displayed. Loot: Soap x2. Inventory: x3, x152. Health/stamina/hunger bars visible. STARVING 7.\"},{\"timestamp\":\"71.0s\",\"detail\":\"Transcript: \"Okay, money. What the hell was that? Somebody just flew down off the edge.\".\"},{\"timestamp\":\"75.0s\",\"detail\":\"Third-person view, tall metal tower partially obscured by trees. Sun low on horizon. Inventory visible (weapon, items). Compass 220-290 degrees. STARVING 7.\"},{\"timestamp\":\"79.0s\",\"detail\":\"First-person view, holding weapon. Tower visible in distance. STARVING 7. Inventory: x3, x152. Compass 220-290.\"},{\"timestamp\":\"81.0s\",\"detail\":\"Outdoor environment, tall grass, trees, large red metal structure (power line tower) in background. Sky dim (dawn/dusk).\"},{\"timestamp\":\"81.0s\",\"detail\":\"Transcript: \"Oh, what the fuck?\".\"},{\"timestamp\":\"81.0s\",\"detail\":\"Compass 160-230 degrees, SW at 220. Inventory: STARVING 7, health 82, stamina 59, x3 medical kit.\"},{\"timestamp\":\"85.0s\",\"detail\":\"Inventory screen for 'Joseph'. Categories: LOOT, HATS, Clothing, Belt, INVENTORY. Items: knife, rifle, medical kit. Health 82, stamina 59. STARVING 7.\"},{\"timestamp\":\"89.0s\",\"detail\":\"Back outdoors, crouched behind low structure, looking toward red metal tower. Crosshair centered on grass.\"}],\"2. TEMPORAL_SEQUENCE\":[{\"event\":\"Player draws bow and aims at character on wooden structure\",\"concurrent_with\":[\"Compass HUD visible\",\"STARVING 31\"]},{\"event\":\"Player observes character with dark hair on structure\",\"concurrent_with\":[\"Bow still drawn\",\"Arrow nocked\"]},{\"event\":\"Close-up of character's face\",\"concurrent_with\":[\"Dark background\"]},{\"event\":\"Character lies prone on wooden structure\",\"concurrent_with\":[\"Body of water\",\"Green terrain\",\"Lighthouse\"]},{\"event\":\"Player holds bow, person runs away\",\"concurrent_with\":[\"Bow still drawn\",\"Environment unchanged\"]},{\"event\":\"Player on wooden structure overlooking water\",\"concurrent_with\":[\"Character lying prone\",\"HUD shows LOOT\",\"Health 100\",\"STARVING 26\"]},{\"event\":\"Player interacts with character Joseph (inventory screen)\"},{\"event\":\"Player comments on military equipment\"},{\"event\":\"Inventory screen for Joseph shows items\"},{\"event\":\"Player in first-person holding weapon near green structure\"},{\"event\":\"Inventory screen shows Soap\"},{\"event\":\"Player hears/observes someone flying down\"},{\"event\":\"Third-person view of metal tower\"},{\"event\":\"First-person view of tower\"},{\"event\":\"Player reacts with exclamation\"},{\"event\":\"Player crouches behind low structure, crosshair on grass\"}]},\"3. ACTOR_ROLES_AND_VIEWPOINT\":[{\"actor\":\"Player\",\"viewpoint\":\"first-person\"},{\"actor\":\"Character on wooden structure\",\"viewpoint\":\"third-person\"},{\"actor\":\"Joseph (inventory character)\"},{\"actor\":\"Unknown falling object/person\"}],\"4. NARRATIVE_SIGNIFICANCE\":\"The segment depicts a survival game scenario where the player encounters a character on a wooden structure, attempts to confront or interact with them, and later engages with inventory and environmental hazards. No clear plot twist or resolution is evident.\" ,\"5. HUMOR_MECHANISM\":\"N/A (no clear comedic device observed).\",\"6. EDITORIAL_INTENT\":\"Observable cuts between first-person combat, close-ups, and inventory screens suggest a focus on gameplay pacing and information delivery. No overt comedic framing detected.\" ,\"7. CREATIVE_EDITING_OPPORTUNITY\":\"Leave untouched; the segment already follows a logical gameplay progression and contains no unnecessary footage.\" ,\"8. EVIDENCE_PER_DECISION\":[{\"decision\":\"Leave untouched\",\"evidence\":[\"41.0s\",\"45.0s\",\"49.0s\",\"51.0s\",\"55.0s\",\"60.0s\",\"65.0s\",\"69.0s\",\"71.0s\",\"75.0s\",\"79.0s\",\"81.0s\",\"85.0s\",\"89.0s\"]}],\"9. CONTRADICTIONS_AND_UNCERTAINTY\":[{\"issue\":\"Increase in STARVING from 26 to 294 between 60s and 69s\",\"status\":\"unknown cause\"},{\"issue\":\"Exact nature of 'money' and falling event\",\"status\":\"not visually confirmed\"},{\"issue\":\"Player reaction cause at 81s\",\"status\":\"unknown\"}],\"10. RECOMMENDATION\":\"retain\"}",
+      "forced_final": false,
+      "budget": {
+        "tool_calls": 0,
+        "inspect_calls": 0,
+        "inspected_seconds": 0.0,
+        "completion_tokens": 1636,
+        "loop_steps": 1,
+        "invalid_retries": 0
+      },
+      "inspected_intervals": [],
+      "wall_clock_s": 70.7
+    }
+  },
+  "persistence": {
+    "reopened_count": 45,
+    "conflict_groups": {
+      "cg_rust_40_90s_41_inference_inference": 2,
+      "cg_rust_40_90s_49_visual_observation": 2,
+      "cg_rust_40_90s_51_inference_inference": 2,
+      "cg_rust_40_90s_60_inference_inference": 3,
+      "cg_rust_40_90s_71_inference_inference": 2,
+      "cg_rust_40_90s_81_inference_inference": 2
+    }
+  },
+  "limits": {
+    "max_tool_calls": 4,
+    "max_inspect_media_calls": 3,
+    "max_cumulative_inspected_seconds": 30,
+    "max_frames_per_inspect": 12,
+    "max_total_completion_tokens": 8192,
+    "max_wall_clock_seconds": 1200,
+    "max_invalid_action_retries_per_step": 2,
+    "max_loop_steps": 8,
+    "controller_max_tokens_per_step": 2048,
+    "perception_max_tokens": 1536,
+    "identical_investigation_blocklist": true,
+    "no_cpu_fallback": true,
+    "sequential_model_loading": true,
+    "simultaneous_gpt_oss_and_qwen3vl": false
+  },
+  "config": {
+    "experiment": "Phase 4 Task 1 - Active Evidence Investigation Proof of Concept",
+    "foundation": "Alternative A (research/pipeline_reassessment/08_architecture_synthesis.md)",
+    "segment": "Rust 40-90s",
+    "source_media": "C:\\Users\\mitso\\Desktop\\Don't play Rust during School Holiday's.webm",
+    "source_media_sha256_prefix": "ab4b8952",
+    "models": {
+      "llama_server": "%LOCALAPPDATA%\\SIGNAL\\models\\llama-vulkan\\llama-server.exe",
+      "controller": "%LOCALAPPDATA%\\SIGNAL\\models\\gpt-oss\\gpt-oss-20b-MXFP4.gguf",
+      "perception": "%LOCALAPPDATA%\\SIGNAL\\models\\qwen3vl8\\Qwen3VL-8B-Instruct-Q4_K_M.gguf",
+      "perception_mmproj": "%LOCALAPPDATA%\\SIGNAL\\models\\qwen3vl8\\mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf"
+    },
+    "ffmpeg": "%USERPROFILE%\\.stacher\\ffmpeg.exe",
+    "transcript_cache": "%LOCALAPPDATA%\\Temp\\kilo\\whisper_full\\merged_transcript.json",
+    "ocr_cache": "%LOCALAPPDATA%\\Temp\\kilo\\ocr_full\\ocr_observations.json",
+    "initial_evidence": "research\\semantic_coverage_v2\\evidence_timeline.json",
+    "controller_runtime": {
+      "ctx": 8192,
+      "n_cpu_moe": 16,
+      "kv_cache": "f16",
+      "flash_attention": "off",
+      "slots": 1,
+      "max_tokens": 2048,
+      "temperature": 0.2,
+      "seed": 42,
+      "reasoning_effort": "low",
+      "note": "Previously validated GPT-OSS 20B low-effort configuration (Phase 3 Task 5)."
+    },
+    "perception_runtime": {
+      "ctx": 12288,
+      "ngl": 99,
+      "device": "Vulkan0",
+      "parallel": 1,
+      "threads": 6,
+      "image_min_tokens": 512,
+      "image_max_tokens": 512,
+      "video_fps": 2,
+      "note": "Qwen3-VL 8B perception runtime (semantic_coverage_v2 validated)."
+    },
+    "LIMITS_DECLARED_BEFORE_RUN": {
+      "max_tool_calls": 4,
+      "max_inspect_media_calls": 3,
+      "max_cumulative_inspected_seconds": 30,
+      "max_frames_per_inspect": 12,
+      "max_total_completion_tokens": 8192,
+      "max_wall_clock_seconds": 1200,
+      "max_invalid_action_retries_per_step": 2,
+      "max_loop_steps": 8,
+      "controller_max_tokens_per_step": 2048,
+      "perception_max_tokens": 1536,
+      "identical_investigation_blocklist": true,
+      "no_cpu_fallback": true,
+      "sequential_model_loading": true,
+      "simultaneous_gpt_oss_and_qwen3vl": false
+    },
+    "resource_safety": {
+      "min_ram_free_bytes": 4294967296,
+      "min_commit_free_bytes": 4294967296,
+      "min_vram_free_bytes": 2147483648,
+      "gpu_total_bytes": 17179869184,
+      "abort_on": [
+        "memory_pressure",
+        "device_loss",
+        "timeout",
+        "invalid_tool_behavior"
+      ],
+      "reuse": "safety controller pattern from run_coverage_v2.py / run_evaluation.py"
+    },
+    "conditions": {
+      "A_passive": "GPT-OSS 20B reasons once over the identical initial evidence timeline; no tools.",
+      "B_active": "GPT-OSS 20B receives identical initial evidence and may call query_evidence and inspect_media under the declared limits; genuine new perception via Qwen3-VL on model-chosen intervals."
+    },
+    "reasoning_objective": "Produce a grounded structured analysis of the 40-90s segment. Decide what is sufficiently supported, what remains uncertain, and (condition B only) whether to investigate further. Do not fabricate events. Preserve uncertainty. Withholding a creative decision is valid.",
+    "output_contract_ref": "research\\model_reassessment\\gpt_oss_20b_creative_evaluation\\run_evaluation.py OUTPUT_CONTRACT (10 sections)"
+  }
+}
