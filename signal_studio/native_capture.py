@@ -20,9 +20,11 @@ from . import diag
 def capture_backend(store, notify):
     mode = os.environ.get('SIGNAL_CAPTURE_BACKEND', 'legacy')
     if mode == 'legacy':
+        diag.log('backend', backend='legacy')
         return Capture(store, notify)
     if mode != 'native':
         raise ValueError('SIGNAL_CAPTURE_BACKEND must be native or legacy.')
+    diag.log('backend', backend='native', diag=diag.enabled())
     return NativeCapture(store, notify)
 
 
@@ -83,6 +85,7 @@ class NativeCapture:
             self.requests.put(action)
 
     def start(self):
+        diag.log('capture-start', backend='native', replay=self.replay, recording=self.recording)
         self.tracker.recover_open()
         self.worker = threading.Thread(target=self.loop, name='signal-native-capture', daemon=True)
         self.worker.start()
