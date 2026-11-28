@@ -1,4 +1,4 @@
-# Linux Authorized Developer Onboarding
+﻿# Linux Authorized Developer Onboarding
 
 ## Prerequisites
 
@@ -11,56 +11,56 @@
 
 ### Ubuntu/Debian
 
-\\\ash
+```bash
 sudo apt update
 sudo apt install -y git python3 python3-venv python3-pip
-\\\
+```
 
 ### Fedora
 
-\\\ash
+```bash
 sudo dnf install -y git python3 python3-pip
-\\\
+```
 
 ### Arch
 
-\\\ash
+```bash
 sudo pacman -S --needed git python python-pip
-\\\
+```
 
 ## 1. Authenticate with GitHub
 
-\\\ash
+```bash
 gh auth login
-\\\
+```
 
 ## 2. Clone Repository
 
-\\\ash
+```bash
 git clone https://github.com/AtoHidan/Project-Signal.git
 cd Project-Signal
-\\\
+```
 
 ## 3. Select Development Branch
 
-\\\ash
+```bash
 git checkout work/native-media
 git pull origin work/native-media
-\\\
+```
 
 ## 4. Create Python Virtual Environment
 
-\\\ash
+```bash
 python3 -m venv .venv
 source .venv/bin/activate
-\\\
+```
 
 ## 5. Install Dependencies
 
-\\\ash
+```bash
 pip install -r requirements.txt
 pip install -r requirements-linux-dev.txt
-\\\
+```
 
 ## 6. Configure AI Models
 
@@ -68,28 +68,28 @@ Models are stored locally and excluded from Git. Place GGUF models in the config
 
 ## 7. Launch SIGNAL (Development)
 
-\\\ash
+```bash
 python launch.py
-\\\
+```
 
 ## 8. Run Tests
 
-\\\ash
+```bash
 python -m pytest tests/ -q
-\\\
+```
 
 ## 9. Collaboration Sync
 
-\\\ash
+```bash
 python -B scripts/collab_sync.py status
-\\\
+```
 
 ## 10. Safe Update
 
-\\\ash
+```bash
 git fetch origin
 git pull origin work/native-media
-\\\
+```
 
 ## Linux Limitations
 

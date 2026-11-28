@@ -1,4 +1,4 @@
-# PROJECT SIGNAL
+ï»¿# PROJECT SIGNAL
 
 <p align="center">
   <img src="assets/banners/hero.svg" alt="SIGNAL Hero" width="100%"/>
@@ -8,7 +8,7 @@
 
 **Play whatever you want. Stream whenever you want. SIGNAL handles the content creation.**
 
-SIGNAL is a proprietary local AI-powered gaming content studio. From gameplay capture to intelligent content creation — all on your machine.
+SIGNAL is a proprietary local AI-powered gaming content studio. From gameplay capture to intelligent content creation â€” all on your machine.
 
 ---
 
@@ -71,15 +71,15 @@ graph LR
 
 ## Current Development Status
 
-v0.6.0.dev0 — Windows-first desktop prototype. Creative quality, capture performance, and Linux desktop operation are not release-validated.
+v0.6.0.dev0 â€” Windows-first desktop prototype. Creative quality, capture performance, and Linux desktop operation are not release-validated.
 
 ---
 
 ## Authorized Developer Documentation
 
-- [Project vision](PROJECT_VISION.md) · [Roadmap](ROADMAP.md) · [Handover](HANDOVER.md)
-- [Development guide](DEVELOPMENT.md) · [Model setup](MODEL_SETUP.md)
-- [Research presentation](docs/RESEARCH-PRESENTATION.md) · [Research manifest](research/RESEARCH_MANIFEST.md)
-- [Brand identity](BRAND.md) · [Contributor rules](AGENTS.md)
+- [Project vision](PROJECT_VISION.md) â€” [Roadmap](ROADMAP.md) â€” [Handover](HANDOVER.md)
+- [Development guide](DEVELOPMENT.md) â€” [Model setup](MODEL_SETUP.md)
+- [Research presentation](docs/RESEARCH-PRESENTATION.md) â€” [Research manifest](research/RESEARCH_MANIFEST.md)
+- [Brand identity](BRAND.md) â€” [Contributor rules](AGENTS.md)
 
 

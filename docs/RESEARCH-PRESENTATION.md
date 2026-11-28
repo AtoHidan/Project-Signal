@@ -1,6 +1,6 @@
-# SIGNAL Research & Development Presentation
+﻿# SIGNAL Research & Development Presentation
 
-## Research Progression (Tasks 17�24)
+## Research Progression (Tasks 17—24)
 
 `mermaid
 graph LR
