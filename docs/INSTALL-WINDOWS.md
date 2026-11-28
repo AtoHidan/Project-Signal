@@ -30,7 +30,7 @@ cd Project-Signal
 ## 4. Select Development Branch
 
 ```powershell
-git checkout main
+git checkout work/native-media
 git pull origin work/native-media
 ```
 

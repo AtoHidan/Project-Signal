@@ -44,7 +44,7 @@ cd Project-Signal
 ## 3. Select Development Branch
 
 ```bash
-git checkout main
+git checkout work/native-media
 git pull origin work/native-media
 ```
 
