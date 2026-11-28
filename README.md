@@ -55,7 +55,8 @@ graph LR
 | Narrative intelligence | Experimentally demonstrated |
 | Humor/editorial intelligence | Experimentally demonstrated |
 | Model reassessment | In progress |
-| Linux desktop | Planned |
+| Linux desktop (Ubuntu x86_64) | Verified (CI) |
+| Linux desktop (Fedora/Arch) | Unverified |
 | Autonomous publishing | Planned |
 
 ---
@@ -73,6 +74,32 @@ graph LR
 
 v0.6.0.dev0 — Windows-first desktop prototype. Creative quality, capture performance, and Linux desktop operation are not release-validated.
 
+### Cross-Platform Setup
+
+- **Automatic platform detection**: OS, distribution, Python version, GPU vendor, available backends
+- **Idempotent setup**: setup.sh (Linux) / setup.ps1 (Windows) — only installs what's missing
+- **Auto-reconciliation**: launch.sh automatically reconciles changed Python dependencies on startup
+- **Linux CI**: Ubuntu x86_64 validated via GitHub Actions (Xvfb graphical startup, smoke test, screenshot capture)
+
+### Latest Linux CI Status
+
+| Run | Branch | Result | URL |
+|-----|--------|--------|-----|
+| 46131884294 | main | ✅ Pass | [Link](https://github.com/AtoHidan/Project-Signal/actions/runs/46131884294) |
+| 46131887014 | work/native-media | ✅ Pass | [Link](https://github.com/AtoHidan/Project-Signal/actions/runs/46131887014) |
+
+### Linux Quick Start
+
+``bash
+git clone -b work/native-media https://github.com/AtoHidan/Project-Signal.git
+cd Project-Signal
+./setup.sh
+./launch.sh
+``n
+Subsequent launches automatically reconcile changed Python dependencies. No manual intervention required.
+
+**Verified**: Ubuntu x86_64 (GitHub Actions). **Unverified**: Fedora, Arch, other architectures.
+
 ---
 
 ## Authorized Developer Documentation
@@ -83,3 +110,8 @@ v0.6.0.dev0 — Windows-first desktop prototype. Creative quality, capture perfo
 - [Brand identity](BRAND.md) — [Contributor rules](AGENTS.md)
 
 
+
+
+---
+
+*PROJECT SIGNAL is proprietary, closed-source software. All rights reserved.*
