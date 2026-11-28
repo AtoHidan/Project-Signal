@@ -146,7 +146,9 @@ def parse_extra(extra):
 def identity_key(probe):
     basis = '|'.join((probe.get('exe', ''), probe.get('product', ''), probe.get('description', '')))
     if not basis.strip('|'):
-        basis = probe.get('name', '')
+        # Metadata can be unreadable across privilege boundaries; fall back to stable
+        # window traits so distinct unknown games still get distinct identities.
+        basis = '|'.join((probe.get('name', ''), probe.get('title', ''), probe.get('class', '')))
     return hashlib.sha1(basis.encode('utf-8', 'replace')).hexdigest()
 
 
@@ -319,3 +321,30 @@ class IdentityStore:
 
     def unresolved(self):
         return self.store.rows("SELECT * FROM game_identities WHERE resolved=0 ORDER BY last_seen DESC")
+
+
+def _game_dict(probe, identity):
+    return {'hwnd': probe.get('hwnd', 0), 'pid': probe.get('pid', 0),
+            'name': (identity or {}).get('name') or probe.get('title') or 'Game',
+            'rect': probe.get('rect', (0, 0, 0, 0)), 'identity': identity}
+
+
+def resolve_foreground(store, extra=''):
+    """Resolve the foreground window for the overlay and confirmation.
+
+    Returns a game dict for known games, owner-confirmed identities, and game-like
+    unknown candidates (so the owner can confirm them once). Returns None for
+    launchers, browsers, desktop and other non-game foregrounds. Never records.
+    """
+    probe = foreground()
+    if not probe:
+        return None
+    result = classify(probe, extra=extra)
+    identity = IdentityStore(store).upsert(result) if result.get('key') else None
+    if identity is not None and identity.get('resolved'):
+        return _game_dict(probe, identity)
+    if result.get('kind') == 'game':
+        return _game_dict(probe, identity)
+    if result.get('kind') == 'unknown' and identity is not None:
+        return _game_dict(probe, identity)
+    return None

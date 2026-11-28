@@ -794,9 +794,16 @@ class StudioWindow(Foundation):
     def toggle_overlay(self):
         if self.shutdown_timer is not None:return
         if self.overlay and self.overlay.isVisible():self.overlay.dismiss();return
-        from .game_context import foreground_game
-        game=foreground_game(self.store.settings().get('game_processes',''))
-        if not game:self.set_notice('Overlay stays hidden on the desktop. Focus a supported windowed or borderless game and use the overlay shortcut.');return
+        from .game_recognition import resolve_foreground, IdentityStore
+        game=resolve_foreground(self.store, self.store.settings().get('game_processes',''))
+        if not game:self.set_notice('Overlay stays hidden on the desktop. Focus a game window and use the overlay shortcut.');return
+        identity=game.get('identity')
+        if identity is not None and not identity.get('resolved'):
+            name,ok=QInputDialog.getItem(self,'Confirm game',
+                'Name this game so SIGNAL recognizes it next time:',[identity['name']],0,True)
+            if ok and name.strip():
+                identity=IdentityStore(self.store).resolve(identity['id'],name.strip())
+                game['name']=identity['name'];game['identity']=identity
         if self.overlay is None:self.overlay=Overlay(self)
         self.overlay.game=game;self.overlay.show();self.overlay.raise_();self.overlay.activateWindow()
     def set_notice(self,message):

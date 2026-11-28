@@ -97,3 +97,34 @@ def test_unresolved_identity_blocks_production_until_confirmed(store):
     identities.resolve(unknown['id'], 'Confirmed Game')
     name, status = enforce_single_game(store, recording, {'strict_game_separation': True})
     assert status == 'resolved' and name == 'Confirmed Game'
+
+
+def test_resolve_foreground_offers_unknown_candidate_then_uses_confirmation(store, monkeypatch):
+    unknown = {'hwnd': 9, 'pid': 4, 'name': 'rob run.exe', 'exe': 'c:/games/rob run.exe',
+               'title': 'ROB RUN', 'class': 'UnityWndClass', 'rect': (0, 0, 2560, 1440),
+               'product': '', 'description': ''}
+    monkeypatch.setattr(gr, 'foreground', lambda: unknown)
+    game = gr.resolve_foreground(store)
+    assert game is not None and game['identity']['resolved'] == 0
+    gr.IdentityStore(store).resolve(game['identity']['id'], 'Rob Run')
+    confirmed = gr.resolve_foreground(store)
+    assert confirmed['identity']['resolved'] == 1 and confirmed['name'] == 'Rob Run'
+    # A confirmed identity is auto-recorded by the tracker without a new prompt.
+    t = SessionTracker(store, poll_interval=0.0, running_scan_interval=1e9)
+    t.poll(now=0.0, probe=unknown, running_names=set())
+    assert t.current_session() is not None
+    assert t.should_auto_capture({'auto_capture': True}) is True
+
+
+def test_resolve_foreground_ignores_browsers_and_desktop(store, monkeypatch):
+    monkeypatch.setattr(gr, 'foreground', lambda: {
+        'hwnd': 1, 'pid': 2, 'name': 'chrome.exe', 'exe': 'c:/chrome.exe', 'title': 'Web',
+        'class': 'Chrome_WidgetWin_1', 'rect': (0, 0, 1920, 1080), 'product': '', 'description': ''})
+    assert gr.resolve_foreground(store) is None
+
+
+def test_identity_key_fallback_distinguishes_unreadable_processes():
+    base = {'exe': '', 'product': '', 'description': '', 'name': ''}
+    a = gr.identity_key({**base, 'title': 'Game A', 'class': 'UnityWndClass'})
+    b = gr.identity_key({**base, 'title': 'Game B', 'class': 'UnityWndClass'})
+    assert a != b
