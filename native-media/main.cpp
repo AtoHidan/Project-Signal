@@ -45,7 +45,7 @@ static bool dbg_on() {
     X(obs_output_can_pause) X(obs_output_pause) X(obs_output_paused) \
     X(obs_output_get_signal_handler) X(obs_output_get_proc_handler) X(obs_output_get_last_error) \
     X(obs_output_get_total_frames) X(obs_get_total_frames) X(obs_get_lagged_frames) \
-    X(signal_handler_connect) X(proc_handler_call) X(calldata_get_data)
+    X(signal_handler_connect) X(proc_handler_call) X(calldata_get_data) X(calldata_get_string)
 
 struct Api {
 #define DECLARE(fn) decltype(&::fn) fn = nullptr;
@@ -69,6 +69,28 @@ struct Data {
     ~Data() { api.obs_data_release(value); }
     void str(const char *key, const std::string &v) { api.obs_data_set_string(value, key, v.c_str()); }
     void integer(const char *key, int v) { api.obs_data_set_int(value, key, v); }
+};
+
+// OBS encodes the "window" selector as title:class:executable with ':' -> #3A and '#' -> #22
+// (libobs/util/windows/window-helpers.c). game-capture splits on ':' and requires all three fields.
+static std::string encode_window_field(const std::string &in) {
+    std::string out;
+    out.reserve(in.size());
+    for (char c : in) {
+        if (c == '#') out += "#22";
+        else if (c == ':') out += "#3A";
+        else out += c;
+    }
+    return out;
+}
+
+// Verifies the process OBS actually hooked is the intended target, so we never record a browser/desktop.
+struct HookState {
+    Api *api = nullptr;
+    const std::string *target_exe = nullptr;
+    std::atomic<bool> hooked{false};
+    std::atomic<bool> mismatch{false};
+    std::atomic<bool> lost{false};
 };
 
 struct Session {
@@ -255,16 +277,28 @@ int wmain(int argc, wchar_t **argv) {
             }
         } catch (const std::exception &) { capture_mode = 0; }
         if (capture_mode == 2) {
-            // Automatic gameplay via the OBS game hook: captures only the target
-            // game's D3D surface (works with exclusive fullscreen). No monitor fallback.
+            // Automatic gameplay via the OBS game hook. Capture ONLY the intended executable.
+            // game-capture has no "exe" setting: the target is the encoded "window" string
+            // (title:class:exe) plus capture_mode="window" and priority=EXE. Without these it
+            // defaults to any-fullscreen and hooks the foreground window (e.g. a browser).
+            require(!target_exe.empty(), "Automatic capture needs the target executable; refusing to guess (no desktop fallback)");
             Data gc{api};
-            gc.str("exe", target_exe);
-            if (!target_window.empty()) gc.str("window", target_window);
-            gc.integer("priority", target_exe.empty() ? 0 : 2); // EXE when known, else TITLE
+            // OBS parses "window" with strlist_split(..., ignore_empty=true): empty title/class
+            // fields collapse the string and the target is lost. Use non-empty placeholders so all
+            // three fields survive; priority=EXE then matches by executable only.
+            const std::string title_field = target_title.empty() ? std::string(" ") : target_title;
+            const std::string class_field = target_class.empty() ? std::string(" ") : target_class;
+            std::string window = encode_window_field(title_field) + ":" + encode_window_field(class_field) + ":" + encode_window_field(target_exe);
+            gc.str("capture_mode", "window");
+            gc.str("window", window);
+            gc.integer("priority", 2); // WINDOW_PRIORITY_EXE: match by executable only
             gc.integer("capture_cursor", 0);
+            // Use the reliable in-process direct hook, not the compatibility (anti-cheat) helper.
+            api.obs_data_set_bool(gc.value, "anti_cheat_hook", false);
+            api.obs_data_set_bool(gc.value, "sli_compatibility", false);
             session.screen = api.obs_source_create("game_capture", "Game", gc.value, nullptr);
             require(session.screen, "Game hook capture unavailable; automatic capture refused (no monitor fallback)");
-            if (dbg_on()) std::cout << "DBG game exe='" << target_exe << "' window='" << target_window << "'" << std::endl;
+            if (dbg_on()) std::cout << "DBG game exe='" << target_exe << "' window='" << window << "'" << std::endl;
         } else if (capture_mode == 1) {
             // Automatic gameplay: capture only the target window (WGC, BitBlt fallback).
             // Never fall back to monitor capture for automatic recording.
@@ -282,13 +316,27 @@ int wmain(int argc, wchar_t **argv) {
             if (dbg_on()) std::cout << "DBG target mode=" << capture_mode << " window='" << target_window << "' class='" << target_class
                       << "' title='" << target_title << "' method=" << target_method << std::endl;
         } else {
-            DISPLAY_DEVICEA adapter{}, monitor{};
-            adapter.cb = sizeof(adapter); monitor.cb = sizeof(monitor);
-            for (DWORD i = 0; EnumDisplayDevicesA(nullptr, i, &adapter, 0); ++i) {
-                if ((adapter.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE) &&
-                    EnumDisplayDevicesA(adapter.DeviceName, 0, &monitor, EDD_GET_DEVICE_INTERFACE_NAME)) break;
+            // Manual/desktop capture: pick the requested monitor (SIGNAL_CAPTURE_MONITOR,
+            // 1-based; default 1 = primary). Falls back to primary if the index is invalid.
+            int wanted = 1;
+            if (const wchar_t *env = _wgetenv(L"SIGNAL_CAPTURE_MONITOR")) {
+                int parsed = _wtoi(env);
+                if (parsed >= 1) wanted = parsed;
             }
-            require(monitor.DeviceID[0], "Cannot identify primary display");
+            DISPLAY_DEVICEA adapter{}, monitor{}, primary{};
+            adapter.cb = sizeof(adapter); monitor.cb = sizeof(monitor); primary.cb = sizeof(primary);
+            bool found = false; int active_index = 0;
+            for (DWORD i = 0; EnumDisplayDevicesA(nullptr, i, &adapter, 0); ++i) {
+                if (!(adapter.StateFlags & DISPLAY_DEVICE_ACTIVE)) continue;
+                ++active_index;
+                DISPLAY_DEVICEA info{}; info.cb = sizeof(info);
+                if (!EnumDisplayDevicesA(adapter.DeviceName, 0, &info, EDD_GET_DEVICE_INTERFACE_NAME)) continue;
+                if (adapter.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE) primary = info;
+                if (active_index == wanted) { monitor = info; found = true; }
+            }
+            if (!found) monitor = primary;
+            require(monitor.DeviceID[0], "Cannot identify the requested display");
+            if (dbg_on()) std::cout << "DBG monitor wanted=" << wanted << " id='" << monitor.DeviceID << "'" << std::endl;
             display.str("monitor_id", monitor.DeviceID);
             display.integer("method", 2); // OBS Windows Graphics Capture (explicit desktop/manual only).
             session.screen = api.obs_source_create("monitor_capture", "Display", display.value, nullptr);
@@ -296,10 +344,35 @@ int wmain(int argc, wchar_t **argv) {
         if (desktop_audio) session.audio = api.obs_source_create("wasapi_output_capture", "Desktop audio", desktop.value, nullptr);
         if (microphone) session.mic = api.obs_source_create("wasapi_input_capture", "Microphone", desktop.value, nullptr);
         require(session.screen && (!desktop_audio || session.audio) && (!microphone || session.mic), "Display or WASAPI source creation failed");
+        HookState hook;
         if (session.screen) {
             auto *sh = api.obs_source_get_signal_handler(session.screen);
-            api.signal_handler_connect(sh, "hooked", [](void *, calldata_t *) { if (dbg_on()) std::cout << "DBG hooked" << std::endl; }, nullptr);
-            api.signal_handler_connect(sh, "unhooked", [](void *, calldata_t *) { if (dbg_on()) std::cout << "DBG unhooked" << std::endl; }, nullptr);
+            if (capture_mode == 1 || capture_mode == 2) {
+                hook.api = &api;
+                hook.target_exe = &target_exe;
+                api.signal_handler_connect(sh, "hooked", [](void *data, calldata_t *cd) {
+                    auto *h = static_cast<HookState *>(data);
+                    const char *exe = nullptr;
+                    h->api->calldata_get_string(cd, "executable", &exe);
+                    h->hooked = true;
+                    h->lost = false;
+                    if (h->target_exe && !h->target_exe->empty() && exe && _stricmp(exe, h->target_exe->c_str()) != 0) {
+                        h->mismatch = true;
+                        if (dbg_on()) std::cout << "DBG hooked-mismatch got='" << exe << "' want='" << *h->target_exe << "'" << std::endl;
+                    } else if (dbg_on()) {
+                        std::cout << "DBG hooked exe='" << (exe ? exe : "") << "'" << std::endl;
+                    }
+                }, &hook);
+                api.signal_handler_connect(sh, "unhooked", [](void *data, calldata_t *) {
+                    auto *h = static_cast<HookState *>(data);
+                    h->hooked = false;
+                    h->lost = true;
+                    if (dbg_on()) std::cout << "DBG unhooked" << std::endl;
+                }, &hook);
+            } else {
+                api.signal_handler_connect(sh, "hooked", [](void *, calldata_t *) { if (dbg_on()) std::cout << "DBG hooked" << std::endl; }, nullptr);
+                api.signal_handler_connect(sh, "unhooked", [](void *, calldata_t *) { if (dbg_on()) std::cout << "DBG unhooked" << std::endl; }, nullptr);
+            }
         }
         session.scene = api.obs_scene_create_private("SIGNAL capture");
         require(session.scene, "Scene creation failed");
@@ -330,6 +403,18 @@ int wmain(int argc, wchar_t **argv) {
         };
         unsigned recording_number = 0;
         fs::path recording_path;
+        // Refuse to record anything other than the intended target (never a browser/desktop).
+        auto require_target = [&] {
+            if (!hook.mismatch) return;
+            if (session.record) {
+                session.stop(session.record, session.record_stop);
+                api.obs_output_release(session.record);
+                session.record = nullptr;
+                std::error_code ec;
+                fs::remove(recording_path, ec);
+            }
+            throw std::runtime_error("Hooked process is not the intended target; refusing to record (no browser/desktop capture)");
+        };
         auto start_record = [&] {
             attach();
             const auto path = out / ("recording-" + std::to_string(++recording_number) + ".mkv");
@@ -360,8 +445,18 @@ int wmain(int argc, wchar_t **argv) {
             require(code == OBS_OUTPUT_SUCCESS, "Output finalization failed");
             api.obs_output_release(output);
             output = nullptr;
-            if (&code == &session.record_stop) event("recording-saved", recording_path.filename().u8string());
-            else event("replay-off");
+            if (&code == &session.record_stop) {
+                // Prevent empty recordings at the source: a capture with no frames is discarded,
+                // never imported. Recoverable/short files with frames are preserved.
+                if (frames <= 0) {
+                    std::error_code ec;
+                    fs::remove(recording_path, ec);
+                    event("notice", "Discarded empty recording (no frames captured).");
+                    std::cout << "Recording discarded (empty); frames=0" << std::endl;
+                } else {
+                    event("recording-saved", recording_path.filename().u8string());
+                }
+            } else event("replay-off");
             std::cout << label << "; frames=" << frames << std::endl;
             if (!session.record && !session.replay) {
                 api.obs_set_output_source(0, nullptr);
@@ -441,8 +536,16 @@ int wmain(int argc, wchar_t **argv) {
             if (++dbg % 100 == 0 && session.screen && dbg_on())
                 std::cout << "DBG src=" << api.obs_source_get_width(session.screen) << "x"
                           << api.obs_source_get_height(session.screen) << " showing="
-                          << api.obs_source_showing(session.screen) << std::endl;
+                          << api.obs_source_showing(session.screen) << " hooked=" << hook.hooked << std::endl;
             const auto now = std::chrono::steady_clock::now();
+            // Refuse to record anything other than the intended target (never a browser/desktop).
+            require_target();
+            // Prompt closure without frozen trailing footage: the game hook only unhooks when the
+            // target window/process is gone (Alt+Tab keeps the hook), so finalize the recording now.
+            if ((capture_mode == 1 || capture_mode == 2) && hook.lost && session.record && !stopping) {
+                stop_output(session.record, session.record_stop, "Recording saved");
+                hook.lost = false;
+            }
             bool save = auto_save && !sent && now - started >= std::chrono::seconds(auto_save);
             MSG message{};
             while (PeekMessageW(&message, nullptr, WM_HOTKEY, WM_HOTKEY, PM_REMOVE)) {

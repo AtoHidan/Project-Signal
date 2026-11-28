@@ -252,6 +252,7 @@ class StudioWindow(Foundation):
         main.addWidget(self.pages,1);self.notice=label('Ready. Capture gameplay or import a recording.','muted');self.notice.setWordWrap(True);main.addWidget(self.notice)
         root.addLayout(main,1);self.navigate(0)
         self.timer=QTimer(self);self.timer.timeout.connect(self.refresh);self.timer.start(2000);self.refresh()
+        self.indicator_timer=QTimer(self);self.indicator_timer.setInterval(500);self.indicator_timer.timeout.connect(self.update_indicator);self.indicator_timer.start()
         if start_service:
             self.service.start();self.capture.start();self.hotkeys=Hotkeys(self);self.hotkeys.register();QApplication.instance().installNativeEventFilter(self.hotkeys)
             self.setup_tray()
@@ -816,6 +817,21 @@ class StudioWindow(Foundation):
     def show_error(self,message):
         if self.shutdown_timer is None:super().show_error(message)
 
+    def update_indicator(self):
+        options=self.store.settings()
+        if self.started_service and self.capture.recording and options['overlay_indicator'] and not (self.overlay and self.overlay.isVisible()):
+            if self.indicator is None:
+                self.indicator=QLabel(None,Qt.WindowType.Tool|Qt.WindowType.FramelessWindowHint|Qt.WindowType.WindowStaysOnTopHint|Qt.WindowType.WindowDoesNotAcceptFocus)
+                self.indicator.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating);self.indicator.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+                self.indicator.setStyleSheet('background:#21172d;color:#e4bfff;border:1px solid #8053a1;border-radius:8px;padding:9px 14px;font-family:Inter;font-weight:600;')
+            state='PAUSED' if self.capture.paused else 'REC'
+            self.indicator.setText(state+'  '+duration(self.capture.elapsed));self.indicator.adjustSize()
+            screen=QApplication.primaryScreen().availableGeometry();position=options['overlay_position'];self.indicator.move(screen.left()+20 if 'left' in position else screen.right()-self.indicator.width()-20,screen.top()+20 if 'Top' in position else screen.bottom()-self.indicator.height()-20)
+            self.indicator.setWindowOpacity(options['overlay_opacity']);self.indicator.show()
+            from .desktop import exclude_capture
+            exclude_capture(self.indicator)
+        elif self.indicator:self.indicator.hide()
+
     def refresh(self):
         if self.shutdown_timer is not None:return
         import psutil
@@ -829,17 +845,7 @@ class StudioWindow(Foundation):
         identity=tracker.current_identity() if tracker else None
         suffix=(' · '+identity['name']) if identity and (options['auto_capture'] or options['auto_record']) else ''
         self.capture_status.setText(self.capture.status+suffix);self.record_button.setText('Stop recording' if self.capture.recording else 'Record gameplay');self.buffer_button.setText('Disable replay buffer' if self.capture.replay else 'Enable replay buffer')
-        if self.started_service and self.capture.recording and options['overlay_indicator'] and not (self.overlay and self.overlay.isVisible()):
-            if self.indicator is None:
-                self.indicator=QLabel(None,Qt.WindowType.Tool|Qt.WindowType.FramelessWindowHint|Qt.WindowType.WindowStaysOnTopHint|Qt.WindowType.WindowDoesNotAcceptFocus)
-                self.indicator.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating);self.indicator.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-                self.indicator.setStyleSheet('background:#21172d;color:#e4bfff;border:1px solid #8053a1;border-radius:8px;padding:9px 14px;font-family:Inter;font-weight:600;')
-            self.indicator.setText('REC  '+duration(time.monotonic()-self.capture.manual_since));self.indicator.adjustSize()
-            screen=QApplication.primaryScreen().availableGeometry();position=options['overlay_position'];self.indicator.move(screen.left()+20 if 'left' in position else screen.right()-self.indicator.width()-20,screen.top()+20 if 'Top' in position else screen.bottom()-self.indicator.height()-20)
-            self.indicator.setWindowOpacity(options['overlay_opacity']);self.indicator.show()
-            from .desktop import exclude_capture
-            exclude_capture(self.indicator)
-        elif self.indicator:self.indicator.hide()
+        self.update_indicator()
         self.continue_project.setText((jobs[0]['name'] or 'Source unavailable')+' · '+jobs[0]['state'].title() if jobs else 'Import or capture your next session.')
         available=[c for c in clips if Path(c['path']).is_file() and c['state']!='Rejected'];ready=sum(c['state']=='Approved' for c in available)
         self.publish_summary.setText(f'{ready} approved · {len(available)-ready} awaiting review' if available else 'Your approved creations appear here.');self.review_ready.setEnabled(bool(available))
@@ -895,6 +901,7 @@ class StudioWindow(Foundation):
             self.shutdown_timer.timeout.connect(self.close)
             self.shutdown_started=time.monotonic()
             self.timer.stop()
+            self.indicator_timer.stop()
             self.capture.close(timeout=0)
             self.service.stopping.set()
             self.setAcceptDrops(False);self.centralWidget().setEnabled(False)

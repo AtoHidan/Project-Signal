@@ -19,3 +19,41 @@ Current baseline: v0.6.0.dev0. Public claims of production readiness are not war
 Do not resume AI or capture experiments as part of repository preparation. With separate approval, read the corresponding retained owner checkpoints: `docs/CREATIVE-RD-CHECKPOINT.md`, `docs/EDITING-ENGINE-EVALUATION.md`, `docs/CREATIVE-MODEL-EVALUATION.md`, `docs/CREATIVE-LAB-PHASE-1.md` and `docs/HYBRID-INTELLIGENCE-PHASE-2.md`. They are intentionally excluded from Git. Run shared smoke checks as described in [DEVELOPMENT.md](DEVELOPMENT.md).
 
 Phase 2 raw responses and frozen questions are in the owner-only scratch directory `SIGNAL-Hybrid-Phase2` under the Kilo temp root. The runner beside it is `signal_hybrid_phase2.py`. On the Windows evidence machine, inspect existing result JSONs and check whether `decoder` links remain after stopping before any rerun. In PowerShell at workspace root set `$env:PYTHONPATH="$PWD"` and invoke `.\.venv\Scripts\python.exe -B "$env:LOCALAPPDATA\Temp\kilo\signal_hybrid_phase2.py" --resume` only after checking the runner's resume constraints and backing up existing logs; it skips existing result filenames, including failed native requests. The installed mtmd CLI local-file route remains untested. Never upload raw evidence, and do not conflate a working decoder with adequate temporal reasoning.
+
+## Recording Lifecycle Finalization + Game-Hook Targeting Fix (checkpoint)
+
+Branch `work/native-media`. This checkpoint completes the recording-lifecycle assignment and fixes the game-capture targeting bug; it does not start a new phase.
+
+### Targeting bug — root cause and fix (verified against OBS 32.1.2 source)
+- Symptom: automatic capture hooked `brave.exe` instead of the intended game.
+- Cause: the worker set a non-existent `"exe"` setting and never set `capture_mode`, so `game_capture` defaulted to `CAPTURE_MODE_ANY` and hooked the foreground window. Verified in `plugins/win-capture/game-capture.c` and `libobs/util/windows/window-helpers.{c,h}`: the only target selector is the encoded `window` string `title:class:exe` (parsed by `ms_build_window_strings` with `strlist_split(..., include_empty=true)`), plus `capture_mode` and `priority` (`WINDOW_PRIORITY_EXE = 2`).
+- Fix in `native-media/main.cpp`: build the encoded `window` string (non-empty placeholders for empty title/class so all three fields survive), set `capture_mode="window"`, `priority=EXE`, and disable `anti_cheat_hook`/`sli_compatibility` to use the reliable in-process direct hook. The worker now logs `attempting to hook process: <exe>` and, with the direct hook, `d3d11 shared texture capture successful` / `Starting capture` for the intended target only.
+- Safety: a `hooked` signal handler captures the actual hooked executable; `require_target()` refuses (and discards any wrong-process footage) if it does not match the intended exe. Automatic capture refuses when no target exe is known — never a desktop/browser fallback. `SIGNAL_CAPTURE_MONITOR` (1-based) selects the manual/desktop monitor; automatic game modes are unchanged.
+
+### Lifecycle requirements completed
+- Pause-aware timer: `elapsed` freezes across pause and excludes paused time (`native_capture.py`).
+- Prompt closure without frozen trailing footage: the game hook only unhooks when the target is gone (Alt+Tab keeps the hook), so the worker finalizes the recording on `unhooked`.
+- Explicit Stop finalizes exactly once and suppresses auto-restart (`suppress_session`), covered by tests.
+- Empty recordings prevented at the source: the worker discards a recording with zero frames and emits a notice instead of `recording-saved`; `valid_capture` remains a defensive import filter that preserves recoverable/short files.
+- Unique recording ids/paths per worker session; one continuous file across repeated Alt+Tab (pause/resume keeps one `ffmpeg_muxer` output open).
+- Clarification of the earlier contradiction: pause/resume keeps ONE output open (one `.mkv`); a new segment is created only in the fallback path when the output cannot pause (`obs_output_can_pause` false), which does not apply to the AMF `ffmpeg_muxer` used here.
+
+### Validation performed
+- Worker rebuilt (Release) and exercised via an independent harness that replicates `native_capture.begin(auto=True)`: the game hook targeted `sig_d3d_target.exe` (an independent animated D3D11 app on the second monitor), logged `using direct hook` and `d3d11 shared texture capture successful`, and `hooked exe='sig_d3d_target.exe'`. Notepad was the focus-loss destination.
+- Focused tests: `test_native_lifecycle_state`, `test_native_alt_tab_lifecycle`, `test_game_session`, `test_native_capture`, `test_auto_capture_gating`, `test_game_recognition`, `test_game_identity_completion` — 51 passed.
+
+### Unresolved / limitations
+- Full integrated GUI auto-capture end-to-end was not completed in this checkpoint (owner validation pending); the game-hook injection succeeded at the worker level but the harness was stopped before a full record→pause→resume→quit footage file was produced and probed.
+- The full suite still stalls on `tests/test_v05_workflow_ui.py::test_desktop_overlay_remains_hidden_without_game_context` (pre-existing, unrelated).
+- Temporary test artifacts (independent D3D11 target, harness) live only under the Kilo temp root and are not committed.
+
+### Owner validation (PowerShell, workspace root)
+```powershell
+$env:SIGNAL_NATIVE_MEDIA_EXE = "$env:LOCALAPPDATA\Temp\kilo\signal-native-build\Release\signal-native-media.exe"
+$env:SIGNAL_OBS_ROOT = "C:\Program Files\obs-studio"
+$env:SIGNAL_CAPTURE_BACKEND = "native"
+$env:SIGNAL_DEBUG = "1"
+$env:SIGNAL_CAPTURE_DIAG = "$env:LOCALAPPDATA\Temp\kilo\signal-capture-diag.jsonl"
+.\.venv\Scripts\pythonw.exe .\launch.py
+```
+Launch the target game, confirm the diag log shows `attempting to hook process: <game>.exe` (never a browser), Alt+Tab to Notepad and back (one continuous file, timer pauses), then close the game (prompt finalize, no frozen tail). For manual/desktop capture on the second monitor set `$env:SIGNAL_CAPTURE_MONITOR = "2"` before launch.

@@ -37,6 +37,7 @@ class SessionTracker:
         self.paused = False
         self.last_hwnd = 0
         self.last_title = ''
+        self.last_pid = None
 
     def running_names(self, now):
         if now - self.last_running_scan >= self.running_scan_interval:
@@ -140,6 +141,8 @@ class SessionTracker:
             self.last_game_seen = now
             self.focus_loss_since = None
             self.paused = False
+            if result.get('pid'):
+                self.last_pid = result.get('pid')
             if self.current is None:
                 self._open(identity, source)
             elif self.current['identity_id'] != identity['id']:
@@ -156,12 +159,21 @@ class SessionTracker:
         elif self.current is not None:
             # Focus loss pauses capture but never ends the session while the game runs.
             running = self._game_running(self.current_identity())
+            if not running and self.last_pid:
+                try:
+                    import psutil
+                    running = psutil.pid_exists(self.last_pid)
+                except (psutil.Error, ImportError):
+                    pass
             recent = self.last_game_seen and (now - self.last_game_seen) <= self.grace_seconds
             diag.log('focus-loss', session=self.current['id'], game=self.current.get('game'),
-                     identity=self.current_identity(), game_running=running, recent=recent,
+                     identity=self.current_identity(), game_running=running, recent=recent, pid=self.last_pid,
                      running_exes=sorted(self._running_exes)[:40], running_names=sorted(self._running)[:40])
-            if running or recent:
+            if running:
                 # Tolerate short focus loss (alt-tab/menus) and unreliable process scans.
+                self.paused = True
+            elif self.last_pid is None and recent:
+                # No pid to confirm: fall back to a short grace window.
                 self.paused = True
             else:
                 self._close('ended')

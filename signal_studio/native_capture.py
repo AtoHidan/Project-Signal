@@ -53,6 +53,25 @@ def is_capture_file(name):
     return bool(re.fullmatch(r'(?:recording-\d+|Replay-[0-9_-]+(?: \(\d+\))?)\.mkv', name))
 
 
+def valid_capture(path, min_seconds=0.5):
+    """Reject empty/invalid outputs before import without deleting user files."""
+    try:
+        if not path.is_file() or path.stat().st_size == 0:
+            return False
+        import imageio_ffmpeg
+        exe = imageio_ffmpeg.get_ffmpeg_exe()
+        res = subprocess.run([exe, '-i', str(path)], capture_output=True, text=True, timeout=20)
+        for line in res.stderr.splitlines():
+            if 'Duration' in line:
+                match = re.search(r'Duration: (\d+):(\d+):(\d+\.\d+)', line)
+                if match:
+                    h, m, s = match.groups()
+                    return int(h) * 3600 + int(m) * 60 + float(s) >= min_seconds
+        return True
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return True
+
+
 class NativeCapture:
     def __init__(self, store, notify=lambda message: None):
         self.store, self.notify = store, notify
@@ -71,10 +90,26 @@ class NativeCapture:
         self.caps = set()
         self.paused = False
         self.auto_target = None
+        self.pause_started = None
+        self.paused_accum = 0.0
+        self.suppress_session = None
+        self.last_pid = None
+        self.record_pending = False
 
     @property
     def recording(self):
         return self.manual_since is not None
+
+    @property
+    def elapsed(self):
+        """Authoritative active-recording seconds, frozen while paused."""
+        if self.manual_since is None:
+            return 0.0
+        now = time.monotonic()
+        paused_for = self.paused_accum
+        if self.pause_started is not None:
+            paused_for += now - self.pause_started
+        return max(0.0, now - self.manual_since - paused_for)
 
     @property
     def buffering(self):
@@ -164,6 +199,10 @@ class NativeCapture:
         if kind == 'recording':
             self.manual_since = time.monotonic()
             self.markers = []
+            self.paused = False
+            self.pause_started = None
+            self.paused_accum = 0.0
+            self.record_pending = False
             self.status = 'Recording gameplay (native OBS)'
             self.notify('Recording started')
         elif kind in ('recording-saved', 'replay-saved'):
@@ -175,9 +214,16 @@ class NativeCapture:
             markers = self.markers.copy() if kind == 'recording-saved' else []
             if kind == 'recording-saved':
                 self.manual_since = None
+                self.paused = False
+                self.pause_started = None
+                self.paused_accum = 0.0
                 self.status = 'Replay enabled' if self.replay else 'Native capture ready'
             if value not in self.imports:
                 def save():
+                    if kind == 'recording-saved' and not valid_capture(path):
+                        diag.log('invalid-capture', path=str(path), size=path.stat().st_size if path.exists() else -1)
+                        self.notify('Ignored an empty recording')
+                        return
                     rid = import_native(self.store, path)
                     if rid is not None:
                         self.tracker.tag_recording(rid, self.session, self.record_session)
@@ -196,9 +242,14 @@ class NativeCapture:
         elif kind == 'ready':
             self.caps = {part for part in value.replace('caps=', '').split(',') if part}
         elif kind == 'paused':
+            if not self.paused:
+                self.pause_started = time.monotonic()
             self.paused = True
             self.status = 'Recording paused (game unfocused)'
         elif kind == 'resumed':
+            if self.paused and self.pause_started is not None:
+                self.paused_accum += time.monotonic() - self.pause_started
+            self.pause_started = None
             self.paused = False
             self.status = 'Recording gameplay (native OBS)'
         elif kind == 'error':
@@ -254,6 +305,9 @@ class NativeCapture:
             self.session = None
         self.record_session = None
         self.paused = False
+        self.record_pending = False
+        self.pause_started = None
+        self.paused_accum = 0.0
         self.status = 'Native capture needs attention' if error else 'Native capture ready'
         if error:
             self.notify(f'Capture failed: {error}')
@@ -274,6 +328,10 @@ class NativeCapture:
                         action = None
                     if self.stopping.is_set():
                         break
+                    requested = action
+                    if requested == 'record' and not self.recording:
+                        # Explicit start/resume clears any Stop suppression.
+                        self.suppress_session = None
                     try:
                         now = time.monotonic()
                         auto_pause = False
@@ -288,6 +346,8 @@ class NativeCapture:
                             if not action and auto_enabled and now >= auto_retry:
                                 identity = self.tracker.current_identity()
                                 current_session = self.tracker.current_session()
+                                if current_session is None or current_session['id'] != self.suppress_session:
+                                    self.suppress_session = None
                                 switched = (self.recording and self.record_session is not None and
                                             current_session is not None and current_session['id'] != self.record_session)
                                 want = bool(identity) and not self.tracker.paused and (
@@ -308,11 +368,13 @@ class NativeCapture:
                                     # Focus returned to the same game: resume the paused output.
                                     self.send('resume')
                                     self.paused = False
-                                elif want and not self.recording:
+                                elif want and not self.recording and not self.record_pending and not (
+                                        current_session and current_session['id'] == self.suppress_session):
                                     action, auto_session = 'record', True
+                                    self.record_pending = True
                                     self.record_session = current_session['id'] if current_session else None
                                     self.auto_target = self.tracker.target()
-                                elif not want and auto_session and self.recording and 'pause' in self.caps and self.process:
+                                elif not want and auto_session and self.recording and 'pause' in self.caps and self.process and not self.paused:
                                     # Focus lost: pause the same output (one logical file); keep the session open.
                                     self.send('pause')
                                     self.paused = True
@@ -339,6 +401,9 @@ class NativeCapture:
                                 if auto_session and 'game' not in self.caps:
                                     raise OSError('Isolated game capture unavailable in the installed worker; '
                                                   'automatic capture refused (no desktop fallback). Rebuild the native worker.')
+                            if requested == 'record' and self.recording and auto_session and self.process:
+                                # Explicit Stop: suppress auto-restart for this session.
+                                self.suppress_session = self.record_session
                             self.send('buffer' if action == 'restore-buffer' else action)
                         elif action == 'replay':
                             if self.process and self.replay:

@@ -24,6 +24,8 @@ def test_capture_events_preserve_other_output_and_deduplicate_import(tmp_path, m
     monkeypatch.setattr(native_capture, 'import_native', lambda store, path: seen.append(path.name))
     capture = native_capture.NativeCapture(store)
     capture.folder = tmp_path.resolve()
+    (tmp_path / 'recording-1.mkv').write_bytes(b'x')
+    (tmp_path / 'Replay-2026-11-28-00-00-00.mkv').write_bytes(b'x')
     with ThreadPoolExecutor(max_workers=1) as pool:
         capture.event('recording', 'recording-1.mkv', pool)
         capture.event('replay-on', '', pool)

@@ -31,7 +31,8 @@ def test_alt_tab_pauses_without_ending_session(store):
     # Extended focus loss keeps the session while the game process is alive.
     tracker.poll(now=100.0, probe=None, running_names={'cs2.exe'})
     assert tracker.current_session()['id'] == first['id'] and tracker.paused is True
-    # Closing the game finalizes the session.
+# Closing the game finalizes the session (no pid to confirm -> grace/close).
+    tracker.last_pid = None
     tracker.poll(now=101.0, probe=None, running_names=set())
     assert tracker.current_session() is None
     rows = store.rows('SELECT * FROM game_sessions ORDER BY id')
@@ -98,6 +99,7 @@ def test_switching_games_tags_recordings_to_originating_session(store):
 def test_multi_day_gap_creates_new_session(store):
     tracker = make_tracker(store)
     tracker.poll(now=0.0, probe=probe('cs2.exe'), running_names=set())
+    tracker.last_pid = None
     tracker.poll(now=100000.0, probe=None, running_names=set())
     tracker.poll(now=100010.0, probe=None, running_names=set())
     assert tracker.current_session() is None
