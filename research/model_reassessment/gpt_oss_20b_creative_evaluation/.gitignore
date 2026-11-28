@@ -1,0 +1,8 @@
+# Local-only research evidence — never commit
+# Raw model responses contain private chain-of-thought (reasoning_content) traces.
+responses/
+# Server logs contain machine-specific absolute paths.
+*.log
+server_log_*.txt
+__pycache__/
+*.pyc

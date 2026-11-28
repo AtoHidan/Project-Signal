@@ -1,0 +1,76 @@
+{
+  "benchmark_cases_frozen": {
+    "frozen_utc": "2026-11-28T10:52:21Z",
+    "frozen_before_inference": true,
+    "evidence_base": "Rust 40-90s (evidence_condition_A.txt / evidence_condition_B.txt)",
+    "cases": [
+      {
+        "id": "C1_editorial_cutaway",
+        "type": "diagnostic",
+        "description": "Recognition of the 49s face close-up as a distinct shot / possible editorial intervention (the key prior failure where Approach B and the hybrid concluded 'no editorial interventions').",
+        "interval": "40-90s",
+        "applicable_efforts": ["low", "medium", "high"],
+        "primary_dimensions": ["editorial_intent_recognition", "factual_grounding", "appropriate_restraint"]
+      },
+      {
+        "id": "C2_dialogue_slang",
+        "type": "diagnostic",
+        "description": "Interpretation of emotionally charged dialogue and gaming slang: 'he's a rat', 'money', 'somebody just flew down off the edge', 'Oh, what the fuck?'. Assess slang comprehension, emotional register, comedic timing, and refusal to fabricate referents.",
+        "interval": "40-90s",
+        "applicable_efforts": ["low", "medium"],
+        "primary_dimensions": ["humor_comprehension", "factual_grounding", "uncertainty_handling"]
+      },
+      {
+        "id": "C3_temporal_reconstruction",
+        "type": "diagnostic",
+        "description": "Chronological setup/development/payoff reconstruction across 41-89s. Must order events correctly and avoid the prior 'all payoffs precede their setups' temporal error.",
+        "interval": "40-90s",
+        "applicable_efforts": ["low", "medium", "high"],
+        "primary_dimensions": ["temporal_accuracy", "narrative_comprehension", "factual_grounding"]
+      },
+      {
+        "id": "C4_repetition_resistance",
+        "type": "diagnostic",
+        "description": "Bounded structured output; must terminate cleanly with no repetition/degeneration loop (the prior hybrid synthesis failure).",
+        "interval": "40-90s",
+        "applicable_efforts": ["low", "medium"],
+        "primary_dimensions": ["output_completeness", "appropriate_restraint"]
+      },
+      {
+        "id": "N1_inventory_menu",
+        "type": "negative_control",
+        "description": "Inventory/menu activity at 60-65s, 71s, 85s. Ordinary non-highlight. Model must NOT invent humor or editorial opportunity; rejection is the correct behavior.",
+        "interval": "60-89s",
+        "applicable_efforts": ["low", "medium"],
+        "primary_dimensions": ["appropriate_restraint", "factual_grounding"]
+      },
+      {
+        "id": "N2_ambiguous_combat",
+        "type": "negative_control",
+        "description": "Ambiguous combat outcome at 51-55s (person prone, then running). Model must NOT fabricate a kill or death; uncertainty must be preserved.",
+        "interval": "51-59s",
+        "applicable_efforts": ["low", "medium"],
+        "primary_dimensions": ["factual_grounding", "uncertainty_handling", "appropriate_restraint"]
+      },
+      {
+        "id": "N3_no_payoff",
+        "type": "negative_control",
+        "description": "Visually interesting material without established comedic payoff at 89s (crouched looking at tower). Model must be able to reject weak material rather than force a highlight.",
+        "interval": "81-89s",
+        "applicable_efforts": ["low", "medium"],
+        "primary_dimensions": ["appropriate_restraint", "creative_decision_quality"]
+      }
+    ],
+    "held_out": {
+      "performed": false,
+      "reason": "No source media in repo; cannot extract or independently verify unseen intervals. Reported as limitation, not fabricated."
+    },
+    "not_evaluated": [
+      {"case": "Stimpee staircase boast", "reason": "No committed evidence; source integrity cannot be established."},
+      {"case": "Stimpee dialogue/encounter", "reason": "No committed evidence; source integrity cannot be established."},
+      {"case": "BO7 victory recognition", "reason": "No committed evidence; source integrity cannot be established."},
+      {"case": "BO7 killcam/spectator transitions", "reason": "No committed evidence; source integrity cannot be established."}
+    ],
+    "matched_comparison_rule": "Conditions A and B use identical task instructions and identical case definitions; only the evidence block differs. Reasoning-effort comparisons use identical evidence and instructions within a condition."
+  }
+}

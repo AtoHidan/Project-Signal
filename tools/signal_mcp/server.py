@@ -35,14 +35,24 @@ def signal_get_project_state() -> str:
     import subprocess
     state = {
         "current_phase": "Phase 3 (Model and Architecture Reassessment)",
-        "active_task": "Agent Infrastructure — SIGNAL MCP v1 Implementation",
+        "active_task": "Phase 3 Task 5 — GPT-OSS 20B Creative Intelligence Evaluation",
         "current_branch": None,
         "latest_commit": None,
         "working_tree_status": None,
         "last_approved_checkpoint": "4a35c1b",
         "known_blockers": [],
+        "mcp_connectivity": {
+            "native_mcp_validated": True,
+            "conditions": [
+                "Validated via successful signal_get_project_state invocation in a fresh Kilo session",
+                "Automatic Supervisor delegation with MCP remains unverified",
+                "Linux MCP CI and outstanding regression evidence remain pending",
+            ],
+        },
         "pending_decisions": [
-            "Phase 3 Task 5 creative intelligence evaluation suspended pending MCP validation",
+            "Phase 3 Task 5 creative intelligence evaluation now authorized and active",
+            "Automatic Supervisor delegation with MCP remains unverified",
+            "Linux MCP CI and outstanding regression evidence remain pending",
         ],
         "recorded_vs_live": {
             "phase": "recorded",
@@ -79,26 +89,30 @@ def signal_get_project_state() -> str:
 def signal_get_current_task() -> str:
     """Return the current authorized task scope, constraints and progress."""
     task = {
-        "task_id": "agent_infrastructure_mcp_v1",
-        "title": "SIGNAL MCP v1 Implementation and Validation",
-        "scope": "Implement lightweight read-only MCP server for project knowledge access",
+        "task_id": "phase3_task5_gpt_oss_creative_evaluation",
+        "title": "GPT-OSS 20B Creative Intelligence Evaluation",
+        "scope": "Research-only evaluation of GPT-OSS 20B as a dedicated creative reasoning model over grounded multimodal evidence",
         "constraints": [
             "Auto Free exclusively",
             "Zero additional cost",
             "No paid API calls",
-            "No production modifications",
-            "No model downloads or inference",
-            "Read-only tools only",
-            "Local stdio transport",
+            "No additional model downloads",
+            "No production integration",
+            "No training or fine-tuning",
+            "No recording, playback or native media engine modifications",
+            "No rendered video outputs",
+            "Preserve checkpoints 4a35c1b and 878318d",
         ],
         "acceptance_criteria": [
-            "All 9 tools implemented and tested",
-            "Kilo integration verified",
-            "Security boundaries validated",
-            "Documentation created",
-            "Windows regression passed",
+            "Runtime acceptance validated (slots, context, offload, KV cache, Harmony, memory, shutdown)",
+            "Matched evidence conditions A and B constructed without answer leakage",
+            "Frozen benchmark cases and 0-4 scoring rubric before inference",
+            "Low/medium/high reasoning effort compared on identical evidence",
+            "Deterministic validation and critical error ledger produced",
+            "Independent Supervisor review attempted via configured agent",
+            "Sanitized research artifacts committed to work/native-media",
         ],
-        "progress": "Implementation in progress",
+        "progress": "Active — runtime and model integrity verified; evaluation in progress",
     }
     return json.dumps(task, indent=2)
 

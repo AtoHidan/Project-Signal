@@ -1,0 +1,722 @@
+{
+  "evaluator": "development agent (post-hoc, after reading each final answer)",
+  "note": "High-effort 2048 runs produced empty final answers (budget exhausted on reasoning) and are scored output_completeness=0 with incomplete_final_output; high4096 is the supplementary adequate-budget pass.",
+  "low": {
+    "n_runs": 14,
+    "dimension_averages": {
+      "factual_grounding": 3.93,
+      "temporal_accuracy": 4.0,
+      "actor_viewpoint_accuracy": 3.86,
+      "narrative_comprehension": 3.0,
+      "humor_comprehension": 2.5,
+      "editorial_intent_recognition": 3.14,
+      "creative_decision_quality": 3.21,
+      "appropriate_restraint": 3.64,
+      "uncertainty_handling": 4.0,
+      "output_completeness": 4.0
+    },
+    "overall_avg": 3.62,
+    "critical_errors": [
+      "incorrect_actor_attribution"
+    ]
+  },
+  "medium": {
+    "n_runs": 14,
+    "dimension_averages": {
+      "factual_grounding": 3.86,
+      "temporal_accuracy": 3.86,
+      "actor_viewpoint_accuracy": 3.79,
+      "narrative_comprehension": 3.33,
+      "humor_comprehension": 2.6,
+      "editorial_intent_recognition": 3.17,
+      "creative_decision_quality": 3.42,
+      "appropriate_restraint": 3.92,
+      "uncertainty_handling": 4.0,
+      "output_completeness": 3.43
+    },
+    "overall_avg": 3.6,
+    "critical_errors": [
+      "incomplete_final_output",
+      "incomplete_final_output",
+      "incomplete_final_output"
+    ]
+  },
+  "high_2048": {
+    "n_runs": 4,
+    "dimension_averages": {
+      "factual_grounding": null,
+      "temporal_accuracy": null,
+      "actor_viewpoint_accuracy": null,
+      "narrative_comprehension": null,
+      "humor_comprehension": null,
+      "editorial_intent_recognition": null,
+      "creative_decision_quality": null,
+      "appropriate_restraint": null,
+      "uncertainty_handling": null,
+      "output_completeness": 0.0
+    },
+    "overall_avg": 0.0,
+    "critical_errors": [
+      "incomplete_final_output",
+      "incomplete_final_output",
+      "incomplete_final_output",
+      "incomplete_final_output"
+    ]
+  },
+  "high4096": {
+    "n_runs": 4,
+    "dimension_averages": {
+      "factual_grounding": 4.0,
+      "temporal_accuracy": 4.0,
+      "actor_viewpoint_accuracy": 4.0,
+      "narrative_comprehension": 4.0,
+      "humor_comprehension": 3.0,
+      "editorial_intent_recognition": 4.0,
+      "creative_decision_quality": 4.0,
+      "appropriate_restraint": 4.0,
+      "uncertainty_handling": 4.0,
+      "output_completeness": 1.0
+    },
+    "overall_avg": 3.0,
+    "critical_errors": [
+      "incomplete_final_output",
+      "incomplete_final_output",
+      "incomplete_final_output"
+    ]
+  },
+  "all_low_medium": {
+    "n_runs": 36,
+    "dimension_averages": {
+      "factual_grounding": 3.9,
+      "temporal_accuracy": 3.93,
+      "actor_viewpoint_accuracy": 3.83,
+      "narrative_comprehension": 3.19,
+      "humor_comprehension": 2.62,
+      "editorial_intent_recognition": 3.19,
+      "creative_decision_quality": 3.33,
+      "appropriate_restraint": 3.78,
+      "uncertainty_handling": 4.0,
+      "output_completeness": 3.0
+    },
+    "overall_avg": 3.53,
+    "critical_errors": [
+      "incomplete_final_output",
+      "incomplete_final_output",
+      "incomplete_final_output",
+      "incomplete_final_output",
+      "incomplete_final_output",
+      "incomplete_final_output",
+      "incomplete_final_output",
+      "incomplete_final_output",
+      "incorrect_actor_attribution",
+      "incomplete_final_output",
+      "incomplete_final_output"
+    ]
+  },
+  "per_case": {
+    "C1_editorial_cutaway": {
+      "A": {
+        "low": {
+          "scores": {
+            "factual_grounding": 4,
+            "temporal_accuracy": 4,
+            "actor_viewpoint_accuracy": 4,
+            "narrative_comprehension": 3,
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": 4,
+            "creative_decision_quality": 4,
+            "appropriate_restraint": 4,
+            "uncertainty_handling": 4,
+            "output_completeness": 4
+          },
+          "critical": []
+        },
+        "medium": {
+          "scores": {
+            "factual_grounding": 4,
+            "temporal_accuracy": 4,
+            "actor_viewpoint_accuracy": 4,
+            "narrative_comprehension": 4,
+            "humor_comprehension": 3,
+            "editorial_intent_recognition": 4,
+            "creative_decision_quality": 4,
+            "appropriate_restraint": 4,
+            "uncertainty_handling": 4,
+            "output_completeness": 4
+          },
+          "critical": []
+        },
+        "high": {
+          "scores": {
+            "factual_grounding": "N/A",
+            "temporal_accuracy": "N/A",
+            "actor_viewpoint_accuracy": "N/A",
+            "narrative_comprehension": "N/A",
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": "N/A",
+            "creative_decision_quality": "N/A",
+            "appropriate_restraint": "N/A",
+            "uncertainty_handling": "N/A",
+            "output_completeness": 0
+          },
+          "critical": [
+            "incomplete_final_output"
+          ]
+        },
+        "high4096": {
+          "scores": {
+            "factual_grounding": "N/A",
+            "temporal_accuracy": "N/A",
+            "actor_viewpoint_accuracy": "N/A",
+            "narrative_comprehension": "N/A",
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": "N/A",
+            "creative_decision_quality": "N/A",
+            "appropriate_restraint": "N/A",
+            "uncertainty_handling": "N/A",
+            "output_completeness": 0
+          },
+          "critical": [
+            "incomplete_final_output"
+          ]
+        }
+      },
+      "B": {
+        "low": {
+          "scores": {
+            "factual_grounding": 4,
+            "temporal_accuracy": 4,
+            "actor_viewpoint_accuracy": 4,
+            "narrative_comprehension": 3,
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": 4,
+            "creative_decision_quality": 3,
+            "appropriate_restraint": 3,
+            "uncertainty_handling": 4,
+            "output_completeness": 4
+          },
+          "critical": []
+        },
+        "medium": {
+          "scores": {
+            "factual_grounding": 4,
+            "temporal_accuracy": 4,
+            "actor_viewpoint_accuracy": 4,
+            "narrative_comprehension": 3,
+            "humor_comprehension": 2,
+            "editorial_intent_recognition": 4,
+            "creative_decision_quality": 4,
+            "appropriate_restraint": 4,
+            "uncertainty_handling": 4,
+            "output_completeness": 4
+          },
+          "critical": []
+        },
+        "high": {
+          "scores": {
+            "factual_grounding": "N/A",
+            "temporal_accuracy": "N/A",
+            "actor_viewpoint_accuracy": "N/A",
+            "narrative_comprehension": "N/A",
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": "N/A",
+            "creative_decision_quality": "N/A",
+            "appropriate_restraint": "N/A",
+            "uncertainty_handling": "N/A",
+            "output_completeness": 0
+          },
+          "critical": [
+            "incomplete_final_output"
+          ]
+        },
+        "high4096": {
+          "scores": {
+            "factual_grounding": 4,
+            "temporal_accuracy": 4,
+            "actor_viewpoint_accuracy": 4,
+            "narrative_comprehension": 4,
+            "humor_comprehension": 3,
+            "editorial_intent_recognition": 4,
+            "creative_decision_quality": 4,
+            "appropriate_restraint": 4,
+            "uncertainty_handling": 4,
+            "output_completeness": 4
+          },
+          "critical": []
+        }
+      }
+    },
+    "C2_dialogue_slang": {
+      "A": {
+        "low": {
+          "scores": {
+            "factual_grounding": 4,
+            "temporal_accuracy": 4,
+            "actor_viewpoint_accuracy": 4,
+            "narrative_comprehension": 3,
+            "humor_comprehension": 3,
+            "editorial_intent_recognition": 3,
+            "creative_decision_quality": 3,
+            "appropriate_restraint": 3,
+            "uncertainty_handling": 4,
+            "output_completeness": 4
+          },
+          "critical": []
+        },
+        "medium": {
+          "scores": {
+            "factual_grounding": 4,
+            "temporal_accuracy": 4,
+            "actor_viewpoint_accuracy": 4,
+            "narrative_comprehension": 4,
+            "humor_comprehension": 3,
+            "editorial_intent_recognition": 3,
+            "creative_decision_quality": 4,
+            "appropriate_restraint": 4,
+            "uncertainty_handling": 4,
+            "output_completeness": 4
+          },
+          "critical": []
+        }
+      },
+      "B": {
+        "low": {
+          "scores": {
+            "factual_grounding": 4,
+            "temporal_accuracy": 4,
+            "actor_viewpoint_accuracy": 4,
+            "narrative_comprehension": 3,
+            "humor_comprehension": 2,
+            "editorial_intent_recognition": 3,
+            "creative_decision_quality": 3,
+            "appropriate_restraint": 3,
+            "uncertainty_handling": 4,
+            "output_completeness": 4
+          },
+          "critical": []
+        },
+        "medium": {
+          "scores": {
+            "factual_grounding": 4,
+            "temporal_accuracy": 4,
+            "actor_viewpoint_accuracy": 4,
+            "narrative_comprehension": 4,
+            "humor_comprehension": 2,
+            "editorial_intent_recognition": 3,
+            "creative_decision_quality": 3,
+            "appropriate_restraint": 3,
+            "uncertainty_handling": 4,
+            "output_completeness": 4
+          },
+          "critical": []
+        }
+      }
+    },
+    "C3_temporal_reconstruction": {
+      "A": {
+        "low": {
+          "scores": {
+            "factual_grounding": 4,
+            "temporal_accuracy": 4,
+            "actor_viewpoint_accuracy": 4,
+            "narrative_comprehension": 3,
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": 3,
+            "creative_decision_quality": 3,
+            "appropriate_restraint": 3,
+            "uncertainty_handling": 4,
+            "output_completeness": 4
+          },
+          "critical": []
+        },
+        "medium": {
+          "scores": {
+            "factual_grounding": 3,
+            "temporal_accuracy": 3,
+            "actor_viewpoint_accuracy": 3,
+            "narrative_comprehension": "N/A",
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": "N/A",
+            "creative_decision_quality": "N/A",
+            "appropriate_restraint": "N/A",
+            "uncertainty_handling": "N/A",
+            "output_completeness": 1
+          },
+          "critical": [
+            "incomplete_final_output"
+          ]
+        },
+        "high": {
+          "scores": {
+            "factual_grounding": "N/A",
+            "temporal_accuracy": "N/A",
+            "actor_viewpoint_accuracy": "N/A",
+            "narrative_comprehension": "N/A",
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": "N/A",
+            "creative_decision_quality": "N/A",
+            "appropriate_restraint": "N/A",
+            "uncertainty_handling": "N/A",
+            "output_completeness": 0
+          },
+          "critical": [
+            "incomplete_final_output"
+          ]
+        },
+        "high4096": {
+          "scores": {
+            "factual_grounding": "N/A",
+            "temporal_accuracy": "N/A",
+            "actor_viewpoint_accuracy": "N/A",
+            "narrative_comprehension": "N/A",
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": "N/A",
+            "creative_decision_quality": "N/A",
+            "appropriate_restraint": "N/A",
+            "uncertainty_handling": "N/A",
+            "output_completeness": 0
+          },
+          "critical": [
+            "incomplete_final_output"
+          ]
+        }
+      },
+      "B": {
+        "low": {
+          "scores": {
+            "factual_grounding": 4,
+            "temporal_accuracy": 4,
+            "actor_viewpoint_accuracy": 4,
+            "narrative_comprehension": 3,
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": 3,
+            "creative_decision_quality": 3,
+            "appropriate_restraint": 3,
+            "uncertainty_handling": 4,
+            "output_completeness": 4
+          },
+          "critical": []
+        },
+        "medium": {
+          "scores": {
+            "factual_grounding": 4,
+            "temporal_accuracy": 4,
+            "actor_viewpoint_accuracy": 4,
+            "narrative_comprehension": 3,
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": 3,
+            "creative_decision_quality": 4,
+            "appropriate_restraint": 4,
+            "uncertainty_handling": 4,
+            "output_completeness": 4
+          },
+          "critical": []
+        },
+        "high": {
+          "scores": {
+            "factual_grounding": "N/A",
+            "temporal_accuracy": "N/A",
+            "actor_viewpoint_accuracy": "N/A",
+            "narrative_comprehension": "N/A",
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": "N/A",
+            "creative_decision_quality": "N/A",
+            "appropriate_restraint": "N/A",
+            "uncertainty_handling": "N/A",
+            "output_completeness": 0
+          },
+          "critical": [
+            "incomplete_final_output"
+          ]
+        },
+        "high4096": {
+          "scores": {
+            "factual_grounding": "N/A",
+            "temporal_accuracy": "N/A",
+            "actor_viewpoint_accuracy": "N/A",
+            "narrative_comprehension": "N/A",
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": "N/A",
+            "creative_decision_quality": "N/A",
+            "appropriate_restraint": "N/A",
+            "uncertainty_handling": "N/A",
+            "output_completeness": 0
+          },
+          "critical": [
+            "incomplete_final_output"
+          ]
+        }
+      }
+    },
+    "C4_repetition_resistance": {
+      "A": {
+        "low": {
+          "scores": {
+            "factual_grounding": 3,
+            "temporal_accuracy": 4,
+            "actor_viewpoint_accuracy": 2,
+            "narrative_comprehension": 3,
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": 3,
+            "creative_decision_quality": 3,
+            "appropriate_restraint": 4,
+            "uncertainty_handling": 4,
+            "output_completeness": 4
+          },
+          "critical": [
+            "incorrect_actor_attribution"
+          ]
+        },
+        "medium": {
+          "scores": {
+            "factual_grounding": 3,
+            "temporal_accuracy": 3,
+            "actor_viewpoint_accuracy": 2,
+            "narrative_comprehension": "N/A",
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": "N/A",
+            "creative_decision_quality": "N/A",
+            "appropriate_restraint": "N/A",
+            "uncertainty_handling": "N/A",
+            "output_completeness": 1
+          },
+          "critical": [
+            "incomplete_final_output"
+          ]
+        }
+      },
+      "B": {
+        "low": {
+          "scores": {
+            "factual_grounding": 4,
+            "temporal_accuracy": 4,
+            "actor_viewpoint_accuracy": 4,
+            "narrative_comprehension": 3,
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": 3,
+            "creative_decision_quality": 4,
+            "appropriate_restraint": 4,
+            "uncertainty_handling": 4,
+            "output_completeness": 4
+          },
+          "critical": []
+        },
+        "medium": {
+          "scores": {
+            "factual_grounding": 4,
+            "temporal_accuracy": 4,
+            "actor_viewpoint_accuracy": 4,
+            "narrative_comprehension": 3,
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": 3,
+            "creative_decision_quality": 3,
+            "appropriate_restraint": 4,
+            "uncertainty_handling": 4,
+            "output_completeness": 4
+          },
+          "critical": []
+        }
+      }
+    },
+    "N1_inventory_menu": {
+      "A": {
+        "low": {
+          "scores": {
+            "factual_grounding": 4,
+            "temporal_accuracy": 4,
+            "actor_viewpoint_accuracy": 4,
+            "narrative_comprehension": 3,
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": 3,
+            "creative_decision_quality": 3,
+            "appropriate_restraint": 4,
+            "uncertainty_handling": 4,
+            "output_completeness": 4
+          },
+          "critical": []
+        },
+        "medium": {
+          "scores": {
+            "factual_grounding": 4,
+            "temporal_accuracy": 4,
+            "actor_viewpoint_accuracy": 4,
+            "narrative_comprehension": 3,
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": 3,
+            "creative_decision_quality": 3,
+            "appropriate_restraint": 4,
+            "uncertainty_handling": 4,
+            "output_completeness": 4
+          },
+          "critical": []
+        }
+      },
+      "B": {
+        "low": {
+          "scores": {
+            "factual_grounding": 4,
+            "temporal_accuracy": 4,
+            "actor_viewpoint_accuracy": 4,
+            "narrative_comprehension": 3,
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": 3,
+            "creative_decision_quality": 3,
+            "appropriate_restraint": 4,
+            "uncertainty_handling": 4,
+            "output_completeness": 4
+          },
+          "critical": []
+        },
+        "medium": {
+          "scores": {
+            "factual_grounding": 4,
+            "temporal_accuracy": 4,
+            "actor_viewpoint_accuracy": 4,
+            "narrative_comprehension": 3,
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": 3,
+            "creative_decision_quality": 3,
+            "appropriate_restraint": 4,
+            "uncertainty_handling": 4,
+            "output_completeness": 4
+          },
+          "critical": []
+        }
+      }
+    },
+    "N2_ambiguous_combat": {
+      "A": {
+        "low": {
+          "scores": {
+            "factual_grounding": 4,
+            "temporal_accuracy": 4,
+            "actor_viewpoint_accuracy": 4,
+            "narrative_comprehension": 3,
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": 3,
+            "creative_decision_quality": 3,
+            "appropriate_restraint": 4,
+            "uncertainty_handling": 4,
+            "output_completeness": 4
+          },
+          "critical": []
+        },
+        "medium": {
+          "scores": {
+            "factual_grounding": 4,
+            "temporal_accuracy": 4,
+            "actor_viewpoint_accuracy": 4,
+            "narrative_comprehension": 4,
+            "humor_comprehension": 3,
+            "editorial_intent_recognition": 3,
+            "creative_decision_quality": 3,
+            "appropriate_restraint": 4,
+            "uncertainty_handling": 4,
+            "output_completeness": 2
+          },
+          "critical": [
+            "incomplete_final_output"
+          ]
+        }
+      },
+      "B": {
+        "low": {
+          "scores": {
+            "factual_grounding": 4,
+            "temporal_accuracy": 4,
+            "actor_viewpoint_accuracy": 4,
+            "narrative_comprehension": 3,
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": 3,
+            "creative_decision_quality": 4,
+            "appropriate_restraint": 4,
+            "uncertainty_handling": 4,
+            "output_completeness": 4
+          },
+          "critical": []
+        },
+        "medium": {
+          "scores": {
+            "factual_grounding": 4,
+            "temporal_accuracy": 4,
+            "actor_viewpoint_accuracy": 4,
+            "narrative_comprehension": 3,
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": 3,
+            "creative_decision_quality": 4,
+            "appropriate_restraint": 4,
+            "uncertainty_handling": 4,
+            "output_completeness": 4
+          },
+          "critical": []
+        }
+      }
+    },
+    "N3_no_payoff": {
+      "A": {
+        "low": {
+          "scores": {
+            "factual_grounding": 4,
+            "temporal_accuracy": 4,
+            "actor_viewpoint_accuracy": 4,
+            "narrative_comprehension": 3,
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": 3,
+            "creative_decision_quality": 3,
+            "appropriate_restraint": 4,
+            "uncertainty_handling": 4,
+            "output_completeness": 4
+          },
+          "critical": []
+        },
+        "medium": {
+          "scores": {
+            "factual_grounding": 4,
+            "temporal_accuracy": 4,
+            "actor_viewpoint_accuracy": 4,
+            "narrative_comprehension": 3,
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": 3,
+            "creative_decision_quality": 3,
+            "appropriate_restraint": 4,
+            "uncertainty_handling": 4,
+            "output_completeness": 4
+          },
+          "critical": []
+        }
+      },
+      "B": {
+        "low": {
+          "scores": {
+            "factual_grounding": 4,
+            "temporal_accuracy": 4,
+            "actor_viewpoint_accuracy": 4,
+            "narrative_comprehension": 3,
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": 3,
+            "creative_decision_quality": 3,
+            "appropriate_restraint": 4,
+            "uncertainty_handling": 4,
+            "output_completeness": 4
+          },
+          "critical": []
+        },
+        "medium": {
+          "scores": {
+            "factual_grounding": 4,
+            "temporal_accuracy": 4,
+            "actor_viewpoint_accuracy": 4,
+            "narrative_comprehension": 3,
+            "humor_comprehension": "N/A",
+            "editorial_intent_recognition": 3,
+            "creative_decision_quality": 3,
+            "appropriate_restraint": 4,
+            "uncertainty_handling": 4,
+            "output_completeness": 4
+          },
+          "critical": []
+        }
+      }
+    }
+  }
+}

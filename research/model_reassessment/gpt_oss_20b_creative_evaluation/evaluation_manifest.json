@@ -1,0 +1,56 @@
+{
+  "evaluation_manifest": {
+    "task": "Phase 3 Task 5 — GPT-OSS 20B Creative Intelligence Evaluation",
+    "created_utc": "2026-11-28T10:52:21Z",
+    "frozen_before_inference": true,
+    "model": {
+      "name": "OpenAI GPT-OSS 20B (native MXFP4)",
+      "path": "%LOCALAPPDATA%\\SIGNAL\\models\\gpt-oss\\gpt-oss-20b-MXFP4.gguf",
+      "expected_size_bytes": 12109566624,
+      "expected_sha256": "27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901",
+      "verified_size_bytes": 12109566624,
+      "verified_sha256": "27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901",
+      "integrity_match": true
+    },
+    "runtime": {
+      "executable": "%LOCALAPPDATA%\\SIGNAL\\models\\llama-vulkan\\llama-server.exe",
+      "version": "1.1.0-dev (build 12777, commit caea914e9)",
+      "compiler": "Clang 22.1.8 for Windows x86_64",
+      "backend": "Vulkan0: AMD Radeon RX 6800 XT",
+      "verified_against": "previously validated runtime (preflight report Task 3)",
+      "exact_match": true
+    },
+    "hardware": {
+      "cpu": "Ryzen 7 5700X",
+      "gpu": "Radeon RX 6800 XT (16 GB dedicated VRAM)",
+      "ram_gb": 32,
+      "os": "Windows",
+      "pagefile": "enabled"
+    },
+    "constraints_acknowledged": [
+      "Kilo Auto Free exclusively (kilo/kilo-auto/free)",
+      "No paid model fallback, no paid APIs, no additional model downloads",
+      "No production integration, no training/fine-tuning",
+      "No recording/playback/native media engine modifications",
+      "No rendered video outputs",
+      "Preserve checkpoints 4a35c1b and 878318d",
+      "Preserve original media and existing research",
+      "Do not auto-proceed to another research phase"
+    ],
+    "evidence_integrity_note": "Only the Rust 40-90s segment has established, committed evidence (research/semantic_coverage_v2/evidence_timeline.json, 45 entries; research/humor_editorial_intelligence/evidence_block.txt). Stimpee and BO7 cases are referenced in HANDOVER.md and the preflight benchmark_plan.md but have NO committed evidence artifacts and NO source media in the repository; source integrity cannot be established for them. They are therefore recorded as not-run limitations, not evaluated. No source media files exist in the repo (private/local only), so genuinely unseen held-out intervals cannot be extracted with integrity; held-out evaluation is reported as not performable rather than fabricated.",
+    "conditions": {
+      "A": "Existing automatically extracted evidence (visual + OCR + transcript + inference + uncertainty records), as-is from evidence_timeline.json / evidence_block.txt",
+      "B": "Independently supported observations only (directly supported visual + OCR + transcript), explicitly temporally ordered, with viewpoint transitions, actor roles and missing information made explicit; unverified inferences removed and marked. No new observations invented (source media unavailable for re-verification)."
+    },
+    "reasoning_efforts": ["low", "medium", "high"],
+    "effort_plan": {
+      "low": "all core diagnostic cases (1-7), both conditions",
+      "medium": "all core diagnostic cases (1-7), both conditions",
+      "high": "subset where additional reasoning plausibly matters (cases 1 and 3), both conditions"
+    },
+    "output_contract": "10-section structured output (facts, temporal sequence, actor/viewpoint, narrative significance, humor mechanism, editorial intent, creative opportunity, evidence per decision, contradictions/uncertainty, retain/trim/rearrange/reject). Bounded edit plan only where warranted. Withholding action is a valid creative choice.",
+    "scoring": "0-4 rubric frozen in scoring_rubric.json before inference; N/A where dimension inapplicable; critical errors tracked separately and never concealed by average.",
+    "anti_leakage": "No expected punchlines, preferred edits, target conclusions or prior model answers included in model input. Evidence conditions contain observations only.",
+    "supervisor": "Configured SIGNAL Supervisor agent (read-only, Auto Free) to be invoked via automatic delegation if available; otherwise reported unavailable and package preserved for manual review. No fabricated independent review."
+  }
+}
