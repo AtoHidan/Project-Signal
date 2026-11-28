@@ -9,6 +9,7 @@
 | Charcoal | #1A1A2E | Background, dark surfaces |
 | Light Silver | #E8E8E8 | Body text on dark backgrounds |
 | Deep Violet | #4C1D95 | Hover states, active elements |
+| Light Violet | #BD6BFF | Accent highlights, waveform motif, hero tagline |
 
 ## Typography
 
@@ -18,9 +19,7 @@
 
 ## Logo
 
-No canonical logo asset file exists in the repository at this time. The SIGNAL brand is currently represented by text-based branding ("SIGNAL" in dark violet on charcoal backgrounds).
-
-If a logo asset is created or provided, it should be stored in ssets/brand/ and referenced here. Do not create independent copies or variations.
+The canonical SIGNAL mark is stored at `assets/brand/signal-mark.svg` (a metallic-silver "S" with an overlaid violet waveform). It is also mirrored at `signal_studio/assets/signal-mark.svg` for the application. Use this asset directly; do not create independent copies, variations, or approximations.
 
 ## Usage Rules
 

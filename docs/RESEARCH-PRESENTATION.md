@@ -64,7 +64,8 @@ High effort: 0/4 usable at 2048 tokens; 1/4 at 4096 tokens. 36 requests, 0 error
 | Humor/editorial intelligence | Experimentally demonstrated |
 | Hybrid synthesis | Partially implemented |
 | Model reassessment | Task 5 complete (approved with conditions) |
-| Linux desktop | Planned |
+| Linux desktop (Ubuntu x86_64) | Validated (CI) |
+| Linux desktop (Fedora / Arch) | Unverified |
 | Autonomous publishing | Planned |
 
 ## Reusable Infrastructure
