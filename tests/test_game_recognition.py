@@ -71,3 +71,23 @@ def test_identity_key_is_stable_for_same_executable():
     c = gr.identity_key(probe('cs2.exe', 'd:/other/cs2.exe', product='CS2'))
     assert a == b
     assert a != c
+
+
+def test_overlay_stays_hidden_without_game_context(monkeypatch):
+    """Overlay remains hidden when no game is in foreground. Deterministic, bounded, proper Qt cleanup."""
+    monkeypatch.setenv('QT_QPA_PLATFORM', 'offscreen')
+    import signal_studio.game_context as context
+    monkeypatch.setattr(context, 'foreground_game', lambda extra: None)
+    from PySide6.QtWidgets import QApplication
+    from signal_studio.studio_ui import StudioWindow
+    from signal_studio.store import Store
+
+    store = Store()
+    app = QApplication.instance() or QApplication([])
+    window = StudioWindow(store, start_service=False)
+    try:
+        window.toggle_overlay()
+        assert window.overlay is None or not window.overlay.isVisible()
+    finally:
+        window.close()
+        app.processEvents()

@@ -18,7 +18,5 @@ winrt-Windows.Storage==4!10.0.28000.2957; sys_platform == "win32"
 winrt-Windows.Storage.Streams==4!10.0.28000.2957; sys_platform == "win32"
 # Small offline OCR; loaded only in a disposable processing worker.
 rapidocr-onnxruntime==1.4.4
-opencv-python==5.1.0.95
-pillow==13.0.0
 # Native WASAPI system / microphone capture; small PortAudio binding, no driver.
 PyAudioWPatch==0.2.12.8; sys_platform == "win32"
