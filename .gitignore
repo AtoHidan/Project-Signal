@@ -97,7 +97,9 @@ Thumbs.db
 .DS_Store
 
 # Existing internal research and owner-specific tools remain local.
-/docs/
+/docs/*
+!/docs/NATIVE-MEDIA-PHASE-1.md
+!/docs/NATIVE-MEDIA-PHASE-2.md
 /PROGRESS.md
 /VALIDATION.md
 /LICENSE
@@ -106,3 +108,16 @@ Thumbs.db
 /scripts/creative_rd_probe.py
 /scripts/prepare_vulkan_build.py
 /scripts/build_whisper_vulkan.cmd
+
+# Research documentation (tracked)
+!/research/
+!/research/**
+
+!/docs/RESEARCH-PRESENTATION.md
+
+!/docs/INSTALL-WINDOWS.md
+!/docs/INSTALL-LINUX.md
+!/BRAND.md
+
+!/assets/
+!/assets/**

@@ -1,0 +1,30 @@
+{
+  "A": {
+    "finish": "stop",
+    "tokens": 2408,
+    "time": 8.8
+  },
+  "B": {
+    "finish": "stop",
+    "tokens": 3647,
+    "time": 19.86
+  },
+  "total_processing_s": 28.66,
+  "baseline": {
+    "ram_used_gb": 14.386,
+    "ram_avail_gb": 19.892,
+    "gpu_dedicated_bytes": 9527488512
+  },
+  "peak": {
+    "ram_used_gb": 14.511,
+    "gpu_dedicated_bytes": 9790083072
+  },
+  "final": {
+    "ram_used_gb": 14.43,
+    "gpu_dedicated_bytes": 9806893056
+  },
+  "post_cleanup": {
+    "ram_used_gb": 8.897,
+    "gpu_dedicated_bytes": 1699405824
+  }
+}

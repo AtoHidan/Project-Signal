@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="120" viewBox="0 0 400 120">
+  <rect width="400" height="120" rx="12" fill="#1A1A2E" stroke="#6B21A8" stroke-width="2"/>
+  <text x="200" y="55" font-family="Segoe UI, system-ui, sans-serif" font-size="24" font-weight="bold" fill="#C0C0C0" text-anchor="middle">Linux</text>
+  <text x="200" y="85" font-family="Segoe UI, system-ui, sans-serif" font-size="14" fill="#BD6BFF" text-anchor="middle">Installation Guide</text>
+</svg>

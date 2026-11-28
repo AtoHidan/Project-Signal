@@ -1,0 +1,49 @@
+{
+  "C": {
+    "finish": "length",
+    "tokens": 7255,
+    "time": 64.99,
+    "completion_tokens": 3072,
+    "prompt_tokens": 4183
+  },
+  "processing_s": 64.99,
+  "pre_load_baseline": {
+    "ram_used_gb": 9.093,
+    "ram_avail_gb": 25.186,
+    "gpu_dedicated_bytes": 1709457408,
+    "ts": 1795856080.9752462,
+    "label": "pre_load"
+  },
+  "loaded_baseline": {
+    "ram_used_gb": 14.553,
+    "ram_avail_gb": 19.725,
+    "gpu_dedicated_bytes": 9535959040,
+    "ts": 1795856092.9283125,
+    "label": "loaded"
+  },
+  "peak": {
+    "ram_used_gb": 14.964,
+    "gpu_dedicated_bytes": 10033758208,
+    "gpu_dedicated_bytes_max_including_final": 10033758208,
+    "note": "peak_gpu is max of 0.5s samples; max_including_final also considers final measurement to address peak<final anomaly"
+  },
+  "final": {
+    "ram_used_gb": 14.662,
+    "ram_avail_gb": 19.617,
+    "gpu_dedicated_bytes": 9805869056
+  },
+  "post_cleanup": {
+    "ram_used_gb": 9.152,
+    "ram_avail_gb": 25.126,
+    "gpu_dedicated_bytes": 1807548416
+  },
+  "cost_analysis": {
+    "synthesis_cost_s": 64.99,
+    "synthesis_tokens": 7255,
+    "synthesis_completion_tokens": 3072,
+    "a_cost_s": 8.8,
+    "b_cost_s": 19.86,
+    "total_end_to_end_s": 93.65,
+    "total_end_to_end_tokens": 13310
+  }
+}
