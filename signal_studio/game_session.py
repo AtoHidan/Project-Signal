@@ -58,13 +58,29 @@ class SessionTracker:
         return self._running
 
     def _game_running(self, identity):
-        """True while the session's game process is still alive (any focus state)."""
+        """True while the session's game process is still alive (any focus state).
+
+        Process names from psutil include the ``.exe`` suffix on Windows while a
+        confirmed identity name usually does not, and a protected (anti-cheat)
+        game's image path may be unreadable so the exe set can be empty. Compare
+        both forms with and without the suffix so a live game is never mistaken
+        for a closed one during focus loss.
+        """
         if not identity:
             return False
+        names = {n[:-4] if n.endswith('.exe') else n for n in self._running}
+        exes = {e[:-4] if e.endswith('.exe') else e for e in self._running_exes}
         exe = os.path.basename((identity.get('exe') or '').lower())
         if exe:
-            return exe in self._running_exes or exe in self._running
-        return (identity.get('name') or '').lower() in self._running
+            base = exe[:-4] if exe.endswith('.exe') else exe
+            if exe in self._running_exes or base in exes or base in names:
+                return True
+        name = (identity.get('name') or '').lower()
+        if name:
+            base = name[:-4] if name.endswith('.exe') else name
+            if name in self._running or base in names or base in exes:
+                return True
+        return False
 
     def _open(self, identity, source):
         now = time.time()
@@ -140,10 +156,12 @@ class SessionTracker:
         elif self.current is not None:
             # Focus loss pauses capture but never ends the session while the game runs.
             running = self._game_running(self.current_identity())
+            recent = self.last_game_seen and (now - self.last_game_seen) <= self.grace_seconds
             diag.log('focus-loss', session=self.current['id'], game=self.current.get('game'),
-                     identity=self.current_identity(), game_running=running,
+                     identity=self.current_identity(), game_running=running, recent=recent,
                      running_exes=sorted(self._running_exes)[:40], running_names=sorted(self._running)[:40])
-            if running:
+            if running or recent:
+                # Tolerate short focus loss (alt-tab/menus) and unreliable process scans.
                 self.paused = True
             else:
                 self._close('ended')

@@ -304,28 +304,26 @@ class NativeCapture:
                                     # Finalize the previous game and restart the worker on the new target.
                                     self.finish(pool)
                                     auto_session, idle_since = False, None
+                                elif want and self.paused and 'pause' in self.caps and self.process:
+                                    # Focus returned to the same game: resume the paused output.
+                                    self.send('resume')
+                                    self.paused = False
                                 elif want and not self.recording:
-                                    if self.paused and 'pause' in self.caps and self.process:
-                                        self.send('resume')
-                                        self.paused = False
-                                    else:
-                                        action, auto_session = 'record', True
-                                        self.record_session = current_session['id'] if current_session else None
-                                        self.auto_target = self.tracker.target()
-                                elif not want and auto_session and not self.paused:
-                                    if self.recording and 'pause' in self.caps and self.process:
-                                        self.send('pause')
-                                        self.paused = True
-                                    else:
-                                        if self.recording:
-                                            action, auto_session = 'record', False
-                                        else:
-                                            auto_session = False
-                                        auto_pause = True
+                                    action, auto_session = 'record', True
+                                    self.record_session = current_session['id'] if current_session else None
+                                    self.auto_target = self.tracker.target()
+                                elif not want and auto_session and self.recording and 'pause' in self.caps and self.process:
+                                    # Focus lost: pause the same output (one logical file); keep the session open.
+                                    self.send('pause')
+                                    self.paused = True
+                                elif not want and auto_session and self.recording:
+                                    # No pause support: finalize and stop so replay never buffers the desktop.
+                                    action, auto_session = 'record', False
+                                    auto_pause = True
                                 elif want and settings['auto_replay'] and self.process and not self.replay:
                                     action = 'buffer'
                                 if current_session is None and auto_session and self.process:
-                                    # Game closed: finalize the paused/active worker.
+                                    # Game closed (not a focus loss): finalize the worker.
                                     self.finish(pool)
                                     auto_session, idle_since = False, None
                         if action in ('record', 'buffer', 'restore-buffer'):

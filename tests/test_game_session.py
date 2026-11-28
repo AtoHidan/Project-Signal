@@ -167,3 +167,26 @@ def test_validate_production_rejects_mixed_recordings(store):
     validate_production(store, recording, [{'recording_id': 1}])
     with pytest.raises(ValueError, match='multiple recordings'):
         validate_production(store, recording, [{'recording_id': 1}, {'recording_id': 2}])
+
+def test_game_running_matches_process_name_with_exe_suffix(store):
+    tracker = SessionTracker(store)
+    tracker._running = {'rob run.exe'}
+    tracker._running_exes = set()
+    identity = {'name': 'Rob Run', 'exe': 'C:/games/rob run/rob run.exe'}
+    assert tracker._game_running(identity) is True
+
+
+def test_game_running_matches_when_exe_path_unreadable(store):
+    tracker = SessionTracker(store)
+    tracker._running = {'rob run.exe'}
+    tracker._running_exes = set()
+    identity = {'name': 'Rob Run', 'exe': ''}
+    assert tracker._game_running(identity) is True
+
+
+def test_game_running_false_when_process_absent(store):
+    tracker = SessionTracker(store)
+    tracker._running = {'explorer.exe'}
+    tracker._running_exes = {'explorer.exe'}
+    identity = {'name': 'Rob Run', 'exe': 'C:/games/rob run/rob run.exe'}
+    assert tracker._game_running(identity) is False
