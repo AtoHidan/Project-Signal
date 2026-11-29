@@ -1,0 +1,34 @@
+{
+  "zombie": {
+    "t_sep": 58.59,
+    "t_csw": 31.52,
+    "t_camf": 22.25,
+    "cuts": 3,
+    "sil": 1,
+    "rms": 46,
+    "eq_cuts": true,
+    "eq_sil": true,
+    "rms_common": 45,
+    "maxdiff_sw": 0.0,
+    "maxdiff_amf": 0.0,
+    "rms_tolerance_db": 0.5,
+    "rms_eq": true,
+    "passed": true
+  },
+  "rust": {
+    "t_sep": 16.14,
+    "t_csw": 9.59,
+    "t_camf": 8.74,
+    "cuts": 14,
+    "sil": 15,
+    "rms": 46,
+    "eq_cuts": true,
+    "eq_sil": true,
+    "rms_common": 45,
+    "maxdiff_sw": 0.0,
+    "maxdiff_amf": 0.0,
+    "rms_tolerance_db": 0.5,
+    "rms_eq": true,
+    "passed": true
+  }
+}
