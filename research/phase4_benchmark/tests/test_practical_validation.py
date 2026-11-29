@@ -1,8 +1,11 @@
-"""Focused offline tests for M2.4 practical video validation (no model inference).
+"""Focused offline tests for corrected M2.4 practical video validation.
 
-Validates evidence dict building, rendering options, segment building,
-baseline comparison, and plan span generation without executing a full ffmpeg
-render.
+Validates:
+- M2.2/M2.3 guidance building (assists model, does not decide)
+- Cached evidence loading from persistent perception cache
+- Evidence text and segment building
+- Attempt 6 baseline comparison (output = 16.383s)
+- Full pipeline with FakeModel + fake render_fn (no real inference, no ffmpeg)
 """
 import json
 import os
@@ -10,165 +13,161 @@ import tempfile
 from pathlib import Path
 
 from research.phase4_benchmark import practical_validation
-from research.phase4_benchmark import moment_selection
-from research.phase4_benchmark import editing_decisions
+from research.phase4_benchmark import creative_profile as creative_profile_mod
 from research.phase4_benchmark.store import Store
-from research.phase4_benchmark import creative_profile
+from research.phase4_benchmark.tests.fakes import FakeModel
 
 
 def _profile():
-    return creative_profile.load_profile()
+    return creative_profile_mod.load_profile()
 
 
-def _evidence_dict(duration=120.0):
-    return {
-        "duration": duration,
-        "cuts": [],
-        "segments": [
-            {"start": 0.0, "end": 2.0, "text": "Why is the door open?", "confidence": 0.9},
-            {"start": 10.0, "end": 12.0, "text": "Get ready!", "confidence": 0.9},
-            {"start": 30.0, "end": 32.0, "text": "Did you see that?", "confidence": 0.9},
-        ],
-        "audio_rms": [],
-        "visual_events": [
-            {"timestamp": 15.0, "description": "Close-up of player face reacting", "kind": "reaction", "confidence": 0.85},
-            {"timestamp": 25.0, "description": "Wide shot of gameplay", "kind": "gameplay", "confidence": 0.7},
-        ],
-        "features": [
-            {"time": 5.0, "motion": 0.8, "focus_x": 0.5},
-            {"time": 6.0, "motion": 0.85, "focus_x": 0.5},
-            {"time": 7.0, "motion": 0.82, "focus_x": 0.5},
-            {"time": 20.0, "motion": 0.9, "focus_x": 0.5},
-            {"time": 21.0, "motion": 0.92, "focus_x": 0.5},
-            {"time": 22.0, "motion": 0.88, "focus_x": 0.5},
-        ],
-    }
+def _source():
+    return r"C:\Users\mitso\Desktop\GTA 6 – CRAZY 5-Star Police Chase & Rampage at Vice Ocean Beach!.webm"
 
 
-def test_load_cached_evidence_returns_count(tmp_path):
-    store = Store(tmp_path / "s.sqlite")
-    # Manually add a row matching the cached source identity
-    source = "C:\\Users\\mitso\\Desktop\\GTA 6 – CRAZY 5-Star Police Chase & Rampage at Vice Ocean Beach!.webm"
-    store.add_evidence(source, 15.0, "visual", "observation", "test observation", "directly supported", "model", None, "perception")
-    added = practical_validation._load_cached_evidence(store, source)
-    assert added > 0, "should load cached evidence rows"
-    store.close()
+def test_build_profile_guidance_presents_flexible_rules():
+    profile = _profile()
+    text = practical_validation._build_profile_guidance(profile)
+    assert "flexible, not rigid rules" in text
+    assert profile["schema"] in text
+    assert profile["parameter_policy"] in text
+    assert "conversational_humor" in text or "transitions" in text
 
 
-def test_load_cached_evidence_unknown_source_returns_zero(tmp_path):
-    store = Store(tmp_path / "s.sqlite")
-    added = practical_validation._load_cached_evidence(store, "nonexistent_source.webm")
-    assert added == 0, "unknown source should return 0"
-    store.close()
+def test_build_moment_guidance_uses_m22_module():
+    profile = _profile()
+    text = practical_validation._build_moment_guidance(profile, "cinematic_gameplay")
+    assert "Moment selection" in text or "moment" in text.lower()
+    assert "flexible guidance, not rigid rules" in text
 
 
-def test_build_evidence_dict_structure():
-    evidence = _evidence_dict()
-    assert evidence["duration"] == 120.0
-    assert isinstance(evidence["segments"], list)
-    assert isinstance(evidence["visual_events"], list)
-    assert isinstance(evidence["features"], list)
-    assert len(evidence["segments"]) == 3
-    assert len(evidence["visual_events"]) == 2
-    assert len(evidence["features"]) == 6
+def test_build_edit_guidance_uses_m23_module():
+    profile = _profile()
+    text = practical_validation._build_edit_guidance(profile, "comedy")
+    assert "Editing decisions" in text or "editing" in text.lower()
+    assert "flexible guidance, not rigid rules" in text
 
 
-def test_build_options_normalizable():
-    with tempfile.TemporaryDirectory() as td:
-        options = practical_validation._build_options(Path(td))
-        # normalize should accept it without raising
-        from signal_studio.preferences import normalize
-        normalized = normalize(options)
-        assert normalized["schema_version"] == 5
-        assert "features" in normalized
-        assert isinstance(normalized["features"], dict)
-
-
-def test_build_segments_for_render():
+def test_load_cached_evidence_returns_rows():
     store = Store(Path(tempfile.mkdtemp()) / "s.sqlite")
-    source = "test_source.webm"
-    store.add_evidence(source, 10.0, "transcript", "observation", "Hello world", 0.9, "model", None, "perception")
-    store.add_evidence(source, 30.0, "transcript", "observation", "Goodbye world", 0.8, "model", None, "perception")
-    segments = practical_validation._build_segments_for_render(store, source, 0.0, 120.0)
-    assert len(segments) == 2
-    assert segments[0]["text"] == "Hello world"
-    assert segments[1]["text"] == "Goodbye world"
-    assert segments[0]["start"] < segments[0]["end"]
-    assert segments[1]["start"] < segments[1]["end"]
+    added = practical_validation._load_cached_evidence(store, _source())
+    assert added > 0, "should load cached GTA gameplay evidence rows"
     store.close()
 
 
-def test_compare_against_baseline_structure():
+def test_load_cached_evidence_unknown_source_returns_zero():
+    store = Store(Path(tempfile.mkdtemp()) / "s.sqlite")
+    added = practical_validation._load_cached_evidence(store, "nonexistent.webm")
+    assert added == 0
+    store.close()
+
+
+def test_build_evidence_text_from_store():
+    store = Store(Path(tempfile.mkdtemp()) / "s.sqlite")
+    source = _source()
+    store.add_evidence(source, 10.0, "transcript", "observation", "Hello world", 0.9, "m", None, "perception")
+    store.add_evidence(source, 20.0, "visual", "observation", "Action peak", 0.8, "m", None, "perception")
+    text = practical_validation._build_evidence_text(store, source)
+    assert "Hello world" in text
+    assert "Action peak" in text
+    assert "transcript/observation" in text
+    store.close()
+
+
+def test_build_segments_for_render_non_overlapping():
+    store = Store(Path(tempfile.mkdtemp()) / "s.sqlite")
+    source = _source()
+    store.add_evidence(source, 10.0, "transcript", "observation", "Segment one", 0.9, "m", None, "perception")
+    store.add_evidence(source, 11.0, "transcript", "observation", "Segment two", 0.8, "m", None, "perception")
+    segments = practical_validation._build_segments_for_render(store, source, 0.0, 30.0)
+    assert len(segments) == 2
+    # Non-overlapping: second starts at or after first ends
+    assert segments[1]["start"] >= segments[0]["end"] - 0.01
+    for s in segments:
+        assert s["end"] - s["start"] >= 0.1
+    store.close()
+
+
+def test_compare_against_baseline_uses_16_383s():
     comparison = practical_validation._compare_against_baseline(
-        rendered={"ok": True, "reason": "model plan rendered"},
-        moments=[{"type": "setup", "source": "engineered", "technique": "t"}],
-        edits=[{"type": "cut", "source": "engineered", "technique": "t", "reason": "r"}],
-        spans=[{"start": 0.0, "end": 10.0, "reason": "setup (engineered, source=engineered): r"}],
-        info={"duration": 522.9},
-        control=None,
+        rendered=None, model_json=None, model_spans=[],
+        info={"duration": 522.9}, control=None,
     )
     assert comparison["baseline_available"] is True
     assert comparison["baseline_job_id"] == 4
-    assert "narrative_coherence" in comparison
-    assert "editing_rhythm" in comparison
-    assert "creative_appropriateness" in comparison
-    assert "provenance_traceability" in comparison
-    assert "processing_efficiency" in comparison
+    assert comparison["attempt_6"]["output_seconds"] == 16.383
+    assert comparison["m2.4"]["subtitles_disabled"] is True
+    assert comparison["m2.4"]["has_provenance"] is True
 
 
-def test_provenance_traceability_m24_wins_over_baseline():
+def test_compare_baseline_duration_delta():
     comparison = practical_validation._compare_against_baseline(
-        rendered={"ok": True, "reason": "ok"},
-        moments=[{"source": "engineered"}],
-        edits=[{"source": "engineered"}],
-        spans=[{"reason": "x (engineered, source=engineered): y"}],
-        info={"duration": 522.9},
-        control=None,
+        rendered=None, model_json=None, model_spans=[],
+        info={"duration": 522.9}, control=None,
     )
-    pt = comparison["provenance_traceability"]
-    assert pt["m2.4"]["moments_with_source"] >= 1
-    assert pt["m2.4"]["edits_with_source"] >= 1
-    assert pt["attempt_6"]["moments_with_source"] == 0
-    assert pt["attempt_6"]["edits_with_source"] == 0
+    # With no rendered video, m2.4 duration is 0
+    delta = comparison["comparison"]["duration_delta_seconds"]
+    assert delta == -16.383  # 0 - 16.383
 
 
-def test_processing_efficiency_no_inference():
-    comparison = practical_validation._compare_against_baseline(
-        rendered={"ok": True, "reason": "ok"},
-        moments=[], edits=[], spans=[],
-        info={"duration": 522.9},
-        control=None,
+def test_full_pipeline_with_fake_model():
+    """End-to-end with FakeModel (no real inference) and fake render_fn."""
+    store = Store(Path(tempfile.mkdtemp()) / "s.sqlite")
+    source = _source()
+    added = practical_validation._load_cached_evidence(store, source)
+    assert added > 0
+
+    # FakeModel returns a valid creative plan JSON
+    good_plan = json.dumps({
+        "concept": "A fast-paced gaming montage with key moments",
+        "kind": "action",
+        "spans": [
+            {"start": 0.0, "end": 5.0, "speed": 1.0, "replay": False,
+             "freeze": 0.0, "zoom": 1.0, "reason": "Cold-open hook"},
+            {"start": 20.0, "end": 25.0, "speed": 0.8, "replay": True,
+             "freeze": 0.0, "zoom": 1.05, "reason": "Skilled gameplay replay"},
+        ],
+        "zoom": 1.0,
+        "focus_x": 0.5,
+        "reason": "Montage of gameplay highlights",
+        "audio_intent": "music and sfx",
+        "effects": ["transition", "visual", "sfx"],
+        "model_evidence": {
+            "applied_profile": "signal.creative_profile/v1",
+            "applied_foundations": ["transitions", "sound_design"],
+            "source": "ai",
+        },
+    })
+    model = FakeModel([good_plan])
+
+    # Fake render_fn — no actual ffmpeg
+    rendered_path = str(Path(tempfile.mkdtemp()) / "clip.mp4")
+    render_calls = []
+    def fake_render_fn(source, info, candidate, segments, options, destination, control):
+        render_calls.append((source, info, candidate, segments, options, destination, control))
+        return rendered_path
+
+    result = practical_validation.run_autonomous_validation(
+        source=source,
+        editing_mode="cinematic_gameplay",
+        candidate_start=0.0,
+        candidate_end=60.0,
+        model=model,
+        render_fn=fake_render_fn,
     )
-    pe = comparison["processing_efficiency"]
-    assert pe["m2.4"]["deterministic_only"] is True
-    assert pe["m2.4"]["no_model_inference"] is True
-    assert pe["attempt_6"]["model_inference"] is True
 
-
-def test_end_to_end_moments_and_edits_produce_valid_spans():
-    profile = _profile()
-    evidence = _evidence_dict()
-    moments = moment_selection.select_moments(evidence, "cinematic_gameplay", profile, max_moments=8)
-    edits = editing_decisions.select_edits(
-        moments, "cinematic_gameplay", profile, 0.0, 120.0, max_edits=8
-    )
-    spans = editing_decisions.edits_to_plan_spans(edits, 0.0, 120.0)
-
-    # All spans should have valid fields
-    allowed = {'start', 'end', 'speed', 'replay', 'freeze', 'zoom', 'reason'}
-    for s in spans:
-        assert set(s) <= allowed, f"disallowed fields: {set(s) - allowed}"
-        assert s["end"] - s["start"] >= 0.1
-        assert 0.75 <= s["speed"] <= 1.25
-        assert 1.0 <= s["zoom"] <= 1.12
-        assert 0.0 <= s["freeze"] <= 2.0
-        assert isinstance(s["replay"], bool)
-
-    # Chronology preserved
-    for i in range(1, len(spans)):
-        assert spans[i]["start"] >= spans[i - 1]["start"] - 0.01
-
-    # Provenance present in reasons
-    for s in spans:
-        assert "source=" in s["reason"]
-        assert "engineered" in s["reason"] or "ai" in s["reason"]
+    assert result["ok"] is True, f"run failed: {result.get('reason')}"
+    assert result["video_path"] == rendered_path
+    assert len(render_calls) == 1, "render should be called exactly once"
+    # Verify subtitles disabled in options passed to render
+    call_opts = render_calls[0][4]
+    assert call_opts["features"]["subtitles"] is False, "subtitles should be disabled"
+    # Verify provenance
+    assert result["provenance"]["subtitles_disabled"] is True
+    assert result["provenance"]["has_provenance"] is True
+    # Verify baseline comparison uses 16.383s
+    assert result["comparison"]["attempt_6"]["output_seconds"] == 16.383
+    # Verify model was called once (no silent retries)
+    assert model.calls == 1, f"model should be called once, got {model.calls}"
+    store.close()
