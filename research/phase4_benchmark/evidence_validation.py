@@ -38,11 +38,17 @@ def validate_evidence_quality(evidence_rows: list[dict], duration: float,
                               min_cuts: int = 1,
                               min_visual_frames: int = 10,
                               max_gap_s: float = 60.0,
-                              force_visual: bool = True) -> EvidenceValidation:
+                              force_visual: bool = True,
+                              scene_analysis_status: str | None = None) -> EvidenceValidation:
     """Validate evidence quality for gameplay-first candidate selection.
 
     Unlike ASR-first gating, this REQUIRES visual/audio/cut evidence. Transcript
     presence supports but never gates visual processing (force_visual=True).
+
+    Condition 1: a scene_analysis_status of "success" with zero cuts is a
+    legitimate outcome (uniform/no-cut video scanned successfully by ffmpeg) and
+    does NOT fail the min_cuts requirement. Only a "failed" scene analysis or
+    missing cuts when analysis was not attempted fails the gate.
 
     Returns EvidenceValidation with valid=True only when all thresholds are met.
     """
@@ -129,7 +135,11 @@ def validate_evidence_quality(evidence_rows: list[dict], duration: float,
             f"insufficient audio RMS samples ({len(audio_rms_timestamps)} < {min_audio_rms})"
         )
 
-    if len(cut_timestamps) < min_cuts:
+    # Condition 1: zero cuts OK when scene analysis succeeded (legitimate no-cut video)
+    cuts_required = min_cuts
+    if scene_analysis_status == "success" and len(cut_timestamps) == 0:
+        cuts_required = 0  # ffmpeg scanned successfully; no cuts is a valid outcome
+    if len(cut_timestamps) < cuts_required:
         valid = False
         reasons.append(
             f"insufficient cut events ({len(cut_timestamps)} < {min_cuts})"

@@ -480,6 +480,21 @@ def run_autonomous_validation(
         # Phase B: Runtime frame sampling + scene segmentation + audio extraction
         # (Vidify-reused). All timestamps are ACTUAL source timestamps.
         # Images are sent ONLY to Qwen3-VL here — never to GPT-OSS.
+        # Condition 5: load Whisper transcript segments from store for dialogue
+        # prioritization (never depends on Qwen descriptions before Qwen inference).
+        transcript_rows = store.query(source_identity=source, limit=2000)
+        transcript_segments = []
+        for r in transcript_rows:
+            if r.get("modality") == "transcript":
+                text = r.get("text", "")
+                for pair_ts, pair_text in _parse_transcript_text(text):
+                    transcript_segments.append({
+                        "start": round(pair_ts, 3),
+                        "end": round(pair_ts + 2.0, 3),
+                        "text": pair_text,
+                        "confidence": float(r.get("confidence", 0.5)) if isinstance(r.get("confidence"), (int, float)) else 0.5,
+                    })
+
         with qwen_ctx:
             extract_result = ev_extract.extract_all_evidence(
                 source, source,
@@ -491,9 +506,21 @@ def run_autonomous_validation(
                 workdir=str(dest / "work"),
                 qwen_client=qwen_model,
                 control=control,
+                transcript_segments=transcript_segments,
             )
             # Save workdir for Phase E post-render cleanup
             extract_workdir = extract_result["workdir"]
+            # Report Qwen stats: frames_sampled (FFmpeg cost) vs qwen_batches vs frames_per_batch
+            qwen_stats = extract_result.get("qwen_stats", {})
+            control.status(
+                f"Adaptive Qwen inspection: {qwen_stats.get('frames_sampled', 0)} frames sampled, "
+                f"{qwen_stats.get('qwen_batches', 0)} Qwen batches, "
+                f"{qwen_stats.get('frames_per_batch', 0)} frames/batch, "
+                f"budget {qwen_stats.get('qwen_budget', 0)}/{qwen_stats.get('qwen_max', 0)} "
+                f"(uniform baseline {qwen_stats.get('uniform_baseline', 0)})")
+            control.status(
+                f"Scene analysis: {extract_result.get('scene_analysis_status', 'unknown')} "
+                f"({len(extract_result.get('cuts', []))} cuts)")
             # Append extracted evidence to store immutably
             for row in extract_result["evidence_rows"]:
                 store.add_evidence(
@@ -541,6 +568,7 @@ def run_autonomous_validation(
             min_visual_frames=10,
             max_gap_s=60.0,
             force_visual=True,
+            scene_analysis_status=extract_result.get("scene_analysis_status"),
         )
         store.add_evidence_validation(
             run_id=str(dest),

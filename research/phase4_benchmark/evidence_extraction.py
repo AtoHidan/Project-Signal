@@ -29,6 +29,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+try:  # lightweight image loading for motion computation (no video decode)
+    from PIL import Image
+    _PIL = True
+except Exception:  # pragma: no cover - PIL optional fallback
+    _PIL = False
+
+try:
+    import numpy as _np
+    _NUMPY = True
+except Exception:  # pragma: no cover - numpy optional fallback
+    _NUMPY = False
+
 
 @dataclass
 class VideoAsset:
@@ -205,6 +217,7 @@ class SceneSegmentor(BaseSegmentor):
         self.scene_threshold = scene_threshold
         self.max_duration_s = max_duration_s
         self.min_duration_s = min_duration_s
+        self.scene_analysis_status: str = "not_run"  # "success" | "failed" | "not_run"
 
     def segment(self, video: VideoAsset) -> list[dict]:
         cuts = self._detect_scene_cuts(video.local_path)
@@ -232,7 +245,13 @@ class SceneSegmentor(BaseSegmentor):
         return segments
 
     def _detect_scene_cuts(self, video_path: str) -> list[float]:
-        """Detect scene cut timestamps using FFmpeg scene filter."""
+        """Detect scene cut timestamps using FFmpeg scene filter.
+
+        Sets self.scene_analysis_status to "success" when ffmpeg runs (exit 0)
+        even if zero cuts are found (legitimate — uniform/no-cut video), or
+        "failed" when ffmpeg errors or is unavailable (condition 4).
+        """
+        self.scene_analysis_status = "not_run"
         cmd = [
             _ffmpeg_exe(), "-v", "error", "-i", video_path,
             "-filter:v", f"select='gt(scene,{self.scene_threshold})',showinfo",
@@ -240,6 +259,10 @@ class SceneSegmentor(BaseSegmentor):
         ]
         result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 text=True, check=False)
+        if result.returncode != 0:
+            self.scene_analysis_status = "failed"
+            return []
+        self.scene_analysis_status = "success"
         cuts = []
         for line in result.stderr.splitlines():
             if "showinfo" in line and "pts_time" in line:
@@ -329,8 +352,233 @@ def sample_frames(video_path: str, output_dir: str, fps: float = 1.0,
 
 
 # ---------------------------------------------------------------------------
-# Vidify-reused: Audio extraction (agent/extensions/skills/audio_extract.py)
+# SIGNAL visual motion features (reuse signal_studio.analysis.visual_features
+# algorithm: frame-differencing motion, scene histogram diff, detail, focus_x)
+# Computed on already-sampled frames — no full video decode, cheap.
 # ---------------------------------------------------------------------------
+
+def _load_frame_gray(frame_path: str) -> "_np.ndarray":
+    """Load a frame as a grayscale numpy array (reuse visual_features pattern)."""
+    if _PIL:
+        img = Image.open(frame_path).convert("L")
+        return _np.asarray(img, dtype=_np.float32)
+    import cv2  # pragma: no cover - fallback only
+    img = cv2.imread(frame_path, cv2.IMREAD_GRAYSCALE)
+    return img.astype(_np.float32) if img is not None else None
+
+
+def _compute_frame_motion(prev_path: str | None, curr_path: str) -> dict:
+    """Compute motion/scene/detail/focus_x for a frame vs previous (visual_features pattern).
+
+    motion = mean(|frame - previous|) / 255   (frame differencing)
+    scene  = histogram L1 distance vs previous
+    detail = frame.std() / 128
+    focus_x = centroid of horizontal delta weights
+    """
+    curr = _load_frame_gray(curr_path)
+    if curr is None or not _NUMPY:
+        return {"motion": 0.0, "scene": 0.0, "detail": 0.0, "focus_x": 0.5}
+    detail = float(curr.std() / 128.0)
+    if prev_path is None:
+        return {"motion": 0.0, "scene": 0.0, "detail": detail, "focus_x": 0.5}
+    prev = _load_frame_gray(prev_path)
+    if prev is None:
+        return {"motion": 0.0, "scene": 0.0, "detail": detail, "focus_x": 0.5}
+    motion = float(_np.mean(_np.abs(curr - prev)) / 255.0)
+    # histogram-based scene change (reuse visual_features pattern)
+    curr_hist = _np.histogram(curr, bins=16, range=(0, 256))[0] / curr.size
+    prev_hist = _np.histogram(prev, bins=16, range=(0, 256))[0] / prev.size
+    scene = float(_np.abs(curr_hist - prev_hist).sum() / 2)
+    # focus_x from horizontal delta weights
+    delta = _np.abs(curr - prev)
+    weights = delta.sum(axis=0)
+    wsum = float(weights.sum())
+    focus_x = float((weights * _np.arange(curr.shape[1])).sum() / max(1.0, wsum) / (curr.shape[1] - 1)) if wsum > 0 else 0.5
+    return {"motion": motion, "scene": scene, "detail": detail, "focus_x": focus_x}
+
+
+def extract_motion_features_from_frames(frames: list[SampledFrame]) -> list[dict]:
+    """Extract SIGNAL motion features for each sampled frame (frame differencing).
+
+    Returns list of {time, motion, scene, detail, focus_x} aligned with frames.
+    Reuses signal_studio.analysis.visual_features algorithm on sampled frames only
+    (no full video decode — cheap).
+    """
+    features = []
+    prev_path = None
+    for frame in frames:
+        m = _compute_frame_motion(prev_path, frame.frame_path)
+        features.append({
+            "time": frame.timestamp_s,
+            "motion": round(m["motion"], 4),
+            "scene": round(m["scene"], 4),
+            "detail": round(m["detail"], 4),
+            "focus_x": round(m["focus_x"], 4),
+        })
+        prev_path = frame.frame_path
+    return features
+
+
+# ---------------------------------------------------------------------------
+# Adaptive window prioritization (zero Qwen)
+# ---------------------------------------------------------------------------
+
+def _compute_adaptive_windows(motion_features: list[dict],
+                              cuts: list[dict],
+                              transcript_segments: list[dict],
+                              duration: float) -> list[dict]:
+    """Compute prioritized windows for targeted Qwen inspection (zero Qwen).
+
+    Windows:
+      - important: motion > MOTION_THRESHOLD_HIGH OR scene cut nearby (±3s)
+      - quiet_dialogue: transcript segment (conf >= DIALOGUE_MIN_CONFIDENCE)
+                        AND low motion (<= DIALOGUE_MOTION_MAX) → preserve comedic timing
+      - continuous_action: sustained motion > MOTION_THRESHOLD_SUSTAINED for
+                           >= MOTION_SUSTAINED_MIN_SECONDS
+    """
+    from . import config as _cfg
+    cut_times = sorted({c["start"] for c in cuts})
+    motion_by_time = {f["time"]: f["motion"] for f in motion_features}
+    times = sorted(motion_by_time.keys())
+
+    windows = []
+
+    # Important events: high motion or near a scene cut
+    for t in times:
+        motion = motion_by_time[t]
+        if motion > _cfg.MOTION_THRESHOLD_HIGH:
+            windows.append({
+                "start": max(0.0, t - 1.0), "end": min(duration, t + 1.0),
+                "reason": "high_motion", "priority": 2,
+            })
+            continue
+        near_cut = any(abs(t - ct) <= 3.0 for ct in cut_times)
+        if near_cut:
+            windows.append({
+                "start": max(0.0, t - 1.0), "end": min(duration, t + 1.0),
+                "reason": "scene_cut", "priority": 2,
+            })
+
+    # Continuous action: sustained elevated motion
+    sustained = [t for t in times if motion_by_time[t] > _cfg.MOTION_THRESHOLD_SUSTAINED]
+    if len(sustained) >= 2:
+        groups = []
+        cur = [sustained[0]]
+        for t in sustained[1:]:
+            if t - cur[-1] <= 1.5:
+                cur.append(t)
+            else:
+                groups.append(cur)
+                cur = [t]
+        groups.append(cur)
+        for group in groups:
+            if group[-1] - group[0] >= _cfg.MOTION_SUSTAINED_MIN_SECONDS:
+                windows.append({
+                    "start": max(0.0, group[0] - 0.5),
+                    "end": min(duration, group[-1] + 0.5),
+                    "reason": "continuous_action", "priority": 2,
+                })
+
+    # Quiet dialogue: transcript segment with low motion → preserve for comedic timing
+    for seg in transcript_segments or []:
+        conf = float(seg.get("confidence", 0) or 0)
+        if conf < _cfg.DIALOGUE_MIN_CONFIDENCE:
+            continue
+        s, e = float(seg["start"]), float(seg["end"])
+        seg_times = [t for t in times if s <= t <= e]
+        if not seg_times:
+            continue
+        avg_motion = sum(motion_by_time[t] for t in seg_times) / len(seg_times)
+        if avg_motion <= _cfg.DIALOGUE_MOTION_MAX:
+            windows.append({
+                "start": max(0.0, s - 0.5), "end": min(duration, e + 0.5),
+                "reason": "quiet_dialogue", "priority": 1,
+            })
+
+    # Merge overlapping windows, keep highest priority
+    if not windows:
+        return []
+    windows.sort(key=lambda w: w["start"])
+    merged = [windows[0]]
+    for w in windows[1:]:
+        last = merged[-1]
+        if w["start"] <= last["end"]:
+            last["end"] = max(last["end"], w["end"])
+            if w["priority"] > last["priority"]:
+                last["priority"] = w["priority"]
+                last["reason"] = w["reason"]
+        else:
+            merged.append(dict(w))
+    return merged
+
+
+def _sample_targeted_frames(video_path: str, output_dir: str, windows: list[dict],
+                            fps: float, scale: str,
+                            start_time: float | None = None,
+                            duration: float | None = None) -> list[SampledFrame]:
+    """Sample frames at targeted density inside prioritized windows."""
+    all_targeted = []
+    for w in windows:
+        seg_start = w["start"]
+        seg_end = w["end"]
+        seg_dur = seg_end - seg_start
+        if seg_dur <= 0:
+            continue
+        frames = sample_frames(video_path, output_dir, fps=fps, scale=scale,
+                               start_time=seg_start, duration=seg_dur)
+        # Shift timestamps back to absolute source time
+        for f in frames:
+            f.timestamp_s = round(seg_start + f.timestamp_s, 3)
+        all_targeted.extend(frames)
+    return all_targeted
+
+
+def _merge_and_dedupe_frames(coverage: list[SampledFrame],
+                             targeted: list[SampledFrame],
+                             dedupe_tolerance_s: float = 0.5) -> list[SampledFrame]:
+    """Merge coverage + targeted frames, deduping by timestamp within tolerance."""
+    merged = list(coverage)
+    for tf in targeted:
+        if not any(abs(tf.timestamp_s - cf.timestamp_s) <= dedupe_tolerance_s
+                   for cf in merged):
+            merged.append(tf)
+    merged.sort(key=lambda f: f.timestamp_s)
+    return merged
+
+
+def _select_frames_within_budget(frames: list[SampledFrame],
+                                 qwen_budget: int, qwen_max: int,
+                                 motion_features: list[dict],
+                                 cuts: list[dict]) -> list[SampledFrame]:
+    """Cap Qwen frames within budget; protect coverage frames, drop lowest-importance targeted.
+
+    Uniform full-density baseline = UNIFORM_FULL_DENSITY_FPS × duration.
+    Qwen budget = 0.8 × baseline (below uniform). Justified exceptions up to 1.0 × baseline.
+    """
+    if len(frames) <= qwen_max:
+        return frames
+    motion_by_time = {f["time"]: f["motion"] for f in motion_features}
+    cut_times = sorted({c["start"] for c in cuts})
+
+    def importance(f: SampledFrame) -> float:
+        m = motion_by_time.get(f.timestamp_s, 0.0)
+        near_cut = any(abs(f.timestamp_s - ct) <= 3.0 for ct in cut_times)
+        return m + (0.5 if near_cut else 0.0)
+
+    # Separate coverage (low-density uniform) from targeted
+    coverage = [f for f in frames if f.index < len([x for x in frames if x.index == f.index])]
+    # All frames are candidates; sort by importance desc, keep top qwen_max,
+    # but always keep at least qwen_budget frames (coverage-priority)
+    ranked = sorted(frames, key=importance, reverse=True)
+    kept = ranked[:qwen_max]
+    # Ensure coverage baseline: keep first qwen_budget by timestamp if not already
+    by_time = sorted(frames, key=lambda f: f.timestamp_s)
+    for f in by_time[:qwen_budget]:
+        if f not in kept:
+            kept.append(f)
+    kept.sort(key=lambda f: f.timestamp_s)
+    return kept[:qwen_max]
+
 
 def extract_audio(video_path: str, output_path: str,
                   sample_rate: int = 16000, channels: int = 1,
@@ -524,21 +772,32 @@ def extract_all_evidence(video_path: str, source_identity: str,
                          workdir: str | None = None,
                          qwen_client=None, control=None,
                          start_time: float | None = None,
-                         duration: float | None = None) -> dict:
+                         duration: float | None = None,
+                         transcript_segments: list[dict] | None = None) -> dict:
     """Run the full Vidify-reused evidence extraction pipeline.
 
+    Adaptive Qwen inspection: uniform low-density coverage frames plus targeted
+    dense sampling inside prioritized windows (motion, scene cuts, quiet dialogue),
+    capped by a Qwen budget below the uniform full-density baseline.
+
     Returns:
-        dict with keys: duration, segments, frames, audio_rms, cuts, evidence_rows
+        dict with keys: duration, segments, frames, audio_rms, cuts, evidence_rows,
+        workdir, scene_analysis_status, qwen_stats
 
     All timestamps are ACTUAL source timestamps from ffmpeg/ffprobe — never
     batch midpoints. Returns empty results if ffprobe/ffmpeg is unavailable.
 
     When qwen_client is provided, sampled frames receive actual Qwen visual
-    understanding (real descriptions, never empty).
+    understanding (real descriptions, never empty) within the Qwen budget cap.
 
     Optional `start_time` and `duration` limit processing to a segment
     (useful for smoke tests and short clips).
+
+    Optional `transcript_segments` (list of {start, end, text, confidence}) ties
+    quiet-dialogue windows to Whisper transcript timestamps (condition 5) —
+    never depends on Qwen descriptions before Qwen inference.
     """
+    from . import config as _cfg
     if workdir is None:
         workdir = tempfile.mkdtemp(prefix="vidify_evidence_")
 
@@ -553,27 +812,85 @@ def extract_all_evidence(video_path: str, source_identity: str,
             "cuts": [],
             "evidence_rows": [],
             "workdir": workdir,
+            "scene_analysis_status": "failed",
+            "qwen_stats": {"frames_sampled": 0, "qwen_batches": 0,
+                           "frames_per_batch": 0, "qwen_budget": 0,
+                           "qwen_max": 0, "uniform_baseline": 0},
         }
     # Use segment duration if specified, else full video duration
     probe_duration = duration if duration is not None else full_duration
 
-    # Scene segmentation (Vidify SceneSegmentor)
+    # Scene segmentation (Vidify SceneSegmentor) — sets scene_analysis_status
     video = VideoAsset(local_path=video_path, duration_sec=probe_duration)
     scene_seg = SceneSegmentor(scene_threshold=scene_threshold)
     segments = scene_seg.segment(video)
+    scene_status = scene_seg.scene_analysis_status
 
-    # Frame sampling at actual timestamps (Vidify frame_sampler)
+    # Phase 1: low-density uniform coverage frames (gameplay-wide coverage)
     frame_dir = os.path.join(workdir, "frames")
-    frames = sample_frames(video_path, frame_dir, fps=fps, scale=scale,
-                           start_time=start_time, duration=duration)
+    coverage_frames = sample_frames(video_path, frame_dir, fps=fps, scale=scale,
+                                    start_time=start_time, duration=duration)
 
-    # Qwen visual understanding on sampled frames (Defect 3: real descriptions)
+    # Compute SIGNAL motion features on sampled frames (condition 2: recalibrated thresholds)
+    motion_features = extract_motion_features_from_frames(coverage_frames)
+
+    # Build cuts from scene segment boundaries
+    cuts = []
+    for seg in segments:
+        cuts.append({
+            "start": seg["start"],
+            "end": seg["end"],
+        })
+    cut_times = sorted({c["start"] for c in cuts})
+
+    # Phase 2: adaptive window prioritization (zero Qwen)
+    windows = _compute_adaptive_windows(motion_features, cuts,
+                                        transcript_segments or [], probe_duration)
+
+    # Phase 3: targeted dense sampling inside prioritized windows
+    targeted_frames = []
+    if windows:
+        target_dir = os.path.join(workdir, "frames_targeted")
+        targeted_frames = _sample_targeted_frames(video_path, target_dir, windows,
+                                                  _cfg.ADAPTIVE_TARGETED_FPS, scale,
+                                                  start_time=start_time,
+                                                  duration=duration)
+
+    # Merge coverage + targeted, dedupe by timestamp
+    all_frames = _merge_and_dedupe_frames(coverage_frames, targeted_frames)
+
+    # Qwen budget cap (condition 3): below uniform baseline, justified exceptions up to 1.0x
+    segment_dur = probe_duration
+    uniform_baseline = max(1, int(round(segment_dur * _cfg.UNIFORM_FULL_DENSITY_FPS)))
+    qwen_budget = max(1, int(round(uniform_baseline * _cfg.ADAPTIVE_BUDGET_RATIO)))
+    qwen_max = max(qwen_budget, int(round(uniform_baseline * _cfg.ADAPTIVE_BUDGET_MAX_RATIO)))
+
+    # Track frames_sampled (FFmpeg extraction cost) vs Qwen budget
+    frames_sampled = len(all_frames)
+
+    # Qwen visual understanding within budget
     descriptions = {}
-    if qwen_client is not None and frames:
-        descriptions = describe_frames_with_qwen(frames, qwen_client, workdir, control=control)
+    qwen_batches = 0
+    frames_per_batch = 0
+    if qwen_client is not None and all_frames:
+        # Cap frames to Qwen budget before inference
+        frames_for_qwen = _select_frames_within_budget(
+            all_frames, qwen_budget, qwen_max, motion_features, cuts)
+        descriptions = describe_frames_with_qwen(frames_for_qwen, qwen_client,
+                                                 workdir, control=control)
+        # Count actual Qwen batches: describe_frames_with_qwen chunks by
+        # perception_batch_frames; estimate batches from frames_for_qwen count
+        batch_size = _cfg.BUDGETS["perception_batch_frames"]
+        qwen_batches = max(1, (len(frames_for_qwen) + batch_size - 1) // batch_size)
+        frames_per_batch = round(len(frames_for_qwen) / qwen_batches, 2) if qwen_batches else 0
         if control is not None:
             complete = sum(bool(text.strip()) for text in descriptions.values())
-            control.status(f"Qwen visual descriptions: {complete}/{len(frames)} frames described")
+            control.status(
+                f"Qwen visual descriptions: {complete}/{len(frames_for_qwen)} frames described "
+                f"(budget {len(frames_for_qwen)}/{qwen_max}, {qwen_batches} batches)")
+
+    # Frames actually described by Qwen (subset of all_frames within budget)
+    described_frames = [f for f in all_frames if f.timestamp_s in descriptions]
 
     # Audio extraction (Vidify audio_extract)
     audio_path = os.path.join(workdir, "audio.wav")
@@ -583,17 +900,9 @@ def extract_all_evidence(video_path: str, source_identity: str,
     # Compute audio RMS at actual timestamps
     audio_rms = compute_audio_rms(audio_path, sample_rate=sample_rate)
 
-    # Build cuts from scene segment boundaries
-    cuts = []
-    for seg in segments:
-        cuts.append({
-            "start": seg["start"],
-            "end": seg["end"],
-        })
-
-    # Build evidence rows with Qwen descriptions for frames
+    # Build evidence rows with Qwen descriptions for described frames
     evidence_rows = build_evidence_from_segments(
-        [{"start": f.timestamp_s, "end": f.timestamp_s + 1.0} for f in frames],
+        [{"start": f.timestamp_s, "end": f.timestamp_s + 1.0} for f in described_frames],
         source_identity, provenance="vidify_frame_sampler", descriptions=descriptions,
     )
 
@@ -636,9 +945,18 @@ def extract_all_evidence(video_path: str, source_identity: str,
     return {
         "duration": duration,
         "segments": segments,
-        "frames": frames,
+        "frames": described_frames,
         "audio_rms": audio_rms,
         "cuts": cuts,
         "evidence_rows": evidence_rows,
         "workdir": workdir,
+        "scene_analysis_status": scene_status,
+        "qwen_stats": {
+            "frames_sampled": frames_sampled,
+            "qwen_batches": qwen_batches,
+            "frames_per_batch": frames_per_batch,
+            "qwen_budget": qwen_budget,
+            "qwen_max": qwen_max,
+            "uniform_baseline": uniform_baseline,
+        },
     }

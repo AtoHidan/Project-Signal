@@ -51,6 +51,25 @@ BUDGETS = {
     "short_form_cap_s": 180.0,             # renderer engineering limit (not creative)
 }
 
+# ---- adaptive Qwen inspection budgets (Standard review cond 3) ----
+# Uniform full-density baseline: 1 frame per 1s across the segment.
+# Qwen budget cap = 0.8 × uniform full-density count (below baseline).
+# Justified exceptions (important events) may rise to 1.0 × uniform count.
+ADAPTIVE_UNIFORM_FPS = 0.25        # low uniform density: 1 frame per 4s (coverage)
+ADAPTIVE_TARGETED_FPS = 1.0        # dense targeted sampling inside prioritized windows
+UNIFORM_FULL_DENSITY_FPS = 1.0     # uniform full-density baseline definition
+ADAPTIVE_BUDGET_RATIO = 0.8        # Qwen budget below uniform baseline
+ADAPTIVE_BUDGET_MAX_RATIO = 1.0    # justified exceptions cap
+
+# ---- recalibrated motion thresholds (Standard review cond 2) ----
+# SIGNAL frame-diff motion (signal_studio.analysis.visual_features) typical
+# range: 0.01-0.15; 0.16 reference scale used in select_candidates.
+MOTION_THRESHOLD_HIGH = 0.08       # important event (≈ half of 0.16 reference)
+MOTION_THRESHOLD_SUSTAINED = 0.04  # continuous action (≈ quarter of 0.16 reference)
+MOTION_SUSTAINED_MIN_SECONDS = 2.0  # sustained high motion must span ≥2s
+DIALOGUE_MIN_CONFIDENCE = 0.5      # whisper transcript confidence floor
+DIALOGUE_MOTION_MAX = 0.03         # quiet dialogue = low motion window
+
 # ---- pipeline versioning (Vidify evidence pipeline upgrade) ----
 PIPELINE_VERSION = "vidify-v1"
 CACHE_HASH_PARAMS = {

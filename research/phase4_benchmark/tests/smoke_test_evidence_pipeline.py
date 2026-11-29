@@ -211,12 +211,23 @@ def main():
             results["scene_cuts_detected"] = len(extract_result.get("cuts", []))
             results["audio_rms_samples"] = len(extract_result.get("audio_rms", []))
             results["evidence_rows_total"] = len(extract_result.get("evidence_rows", []))
+            # Qwen stats: distinguish frames_sampled (FFmpeg cost) from qwen_batches (inference cost)
+            qwen_stats = extract_result.get("qwen_stats", {})
+            results["qwen_batches"] = qwen_stats.get("qwen_batches", 0)
+            results["frames_per_batch"] = qwen_stats.get("frames_per_batch", 0)
+            results["qwen_budget"] = qwen_stats.get("qwen_budget", 0)
+            results["qwen_max"] = qwen_stats.get("qwen_max", 0)
+            results["uniform_baseline"] = qwen_stats.get("uniform_baseline", 0)
+            results["scene_analysis_status"] = extract_result.get("scene_analysis_status", "unknown")
             print(f"\nEvidence extraction (30s segment):")
             print(f"  Segment duration: {extract_result['duration']:.1f}s")
             print(f"  Frames sampled: {results['frames_sampled']}")
             print(f"  Evidence rows: {results['evidence_rows_total']}")
             print(f"  Scene cuts: {results['scene_cuts_detected']}")
             print(f"  Audio RMS samples: {results['audio_rms_samples']}")
+            print(f"  Scene analysis status: {results['scene_analysis_status']}")
+            print(f"  Qwen batches: {results['qwen_batches']}, frames/batch: {results['frames_per_batch']}")
+            print(f"  Qwen budget: {results['qwen_budget']}/{results['qwen_max']} (uniform baseline {results['uniform_baseline']})")
 
             # Check model field in evidence rows
             qwen_rows = [r for r in extract_result["evidence_rows"] if r.get("model") == "qwen3vl"]

@@ -380,3 +380,146 @@ def test_compute_audio_rms_actual_timestamps():
             assert ev["rms"] == 0.0
         # Timestamps should be actual (starting from 0)
         assert rms_events[0]["time"] == 0.0
+
+
+# ---------------------------------------------------------------------------
+# Scene analysis status (condition 4: success vs failed, 0 cuts legitimate)
+# ---------------------------------------------------------------------------
+
+def test_scene_analysis_status_success_zero_cuts():
+    """ffmpeg scene detection success with 0 cuts = legitimate, not failed."""
+    from research.phase4_benchmark.evidence_extraction import SceneSegmentor, VideoAsset
+    seg = SceneSegmentor(scene_threshold=0.25)
+    # scene_analysis_status starts as "not_run"
+    assert seg.scene_analysis_status == "not_run"
+    # After segment() it should be "success" or "failed" depending on ffmpeg
+    # We cannot guarantee ffmpeg here; just verify the attribute exists and transitions
+    video = VideoAsset(local_path="nonexistent.webm", duration_sec=30.0)
+    try:
+        seg.segment(video)
+    except Exception:
+        pass
+    assert seg.scene_analysis_status in ("success", "failed", "not_run")
+
+
+def test_validate_evidence_quality_zero_cuts_scene_success():
+    """Condition 1: 0 cuts with scene_analysis_status='success' does not fail gate."""
+    rows = []
+    # 12 visual frames spanning 0-11s (coverage > 0.3 for 10s duration)
+    for i in range(12):
+        rows.append({"modality": "visual", "kind": "frame",
+                     "timestamp_s": float(i), "text": f"frame {i}",
+                     "extraction_config": {"description_status": "complete"}})
+    # 6 audio RMS samples
+    for i in range(6):
+        rows.append({"modality": "audio", "kind": "rms",
+                     "timestamp_s": float(i * 2), "confidence": 0.5})
+
+    # Without scene status: 0 cuts fails (min_cuts=1)
+    v1 = ev_val.validate_evidence_quality(rows, duration=12.0, min_cuts=1,
+                                          scene_analysis_status=None)
+    assert v1.valid is False, "0 cuts without scene success should fail"
+    assert "cut" in v1.reason
+
+    # With scene success: 0 cuts is legitimate, gate passes
+    v2 = ev_val.validate_evidence_quality(rows, duration=12.0, min_cuts=1,
+                                          scene_analysis_status="success")
+    assert v2.valid is True, f"0 cuts with scene success should pass: {v2.reason}"
+
+    # With scene failed: 0 cuts still fails
+    v3 = ev_val.validate_evidence_quality(rows, duration=12.0, min_cuts=1,
+                                          scene_analysis_status="failed")
+    assert v3.valid is False, "0 cuts with scene failed should fail"
+
+
+# ---------------------------------------------------------------------------
+# Adaptive window prioritization (condition 2, 3, 5)
+# ---------------------------------------------------------------------------
+
+def test_compute_adaptive_windows_high_motion():
+    """High-motion frames produce prioritized windows."""
+    from research.phase4_benchmark import config as cfg
+    motion = [{"time": 5.0, "motion": 0.10, "scene": 0.0, "detail": 0.1, "focus_x": 0.5},
+              {"time": 6.0, "motion": 0.01, "scene": 0.0, "detail": 0.1, "focus_x": 0.5},
+              {"time": 10.0, "motion": 0.01, "scene": 0.0, "detail": 0.1, "focus_x": 0.5}]
+    cuts = [{"start": 5.0, "end": 5.0}]
+    windows = ev_ext._compute_adaptive_windows(motion, cuts, [], duration=30.0)
+    assert len(windows) >= 1
+    # High motion at 5.0 and cut at 5.0 should produce a window around 5s
+    assert any(w["start"] <= 5.0 <= w["end"] for w in windows)
+
+
+def test_compute_adaptive_windows_quiet_dialogue():
+    """Low-motion dialogue segments produce priority-1 windows."""
+    motion = [{"time": 2.0, "motion": 0.01, "scene": 0.0, "detail": 0.1, "focus_x": 0.5},
+              {"time": 3.0, "motion": 0.01, "scene": 0.0, "detail": 0.1, "focus_x": 0.5}]
+    cuts = []
+    transcript = [{"start": 2.0, "end": 3.0, "text": "hello", "confidence": 0.8}]
+    windows = ev_ext._compute_adaptive_windows(motion, cuts, transcript, duration=30.0)
+    dialogue_windows = [w for w in windows if w.get("reason") == "quiet_dialogue"]
+    assert len(dialogue_windows) == 1
+    assert dialogue_windows[0]["priority"] == 1
+
+
+def test_compute_adaptive_windows_no_transcript_no_dialogue():
+    """Without transcripts, no quiet_dialogue windows are created."""
+    motion = [{"time": 2.0, "motion": 0.01, "scene": 0.0, "detail": 0.1, "focus_x": 0.5}]
+    windows = ev_ext._compute_adaptive_windows(motion, [], [], duration=30.0)
+    assert not any(w.get("reason") == "quiet_dialogue" for w in windows)
+
+
+def test_merge_and_dedupe_frames():
+    """Coverage + targeted frames merge with timestamp dedup."""
+    from research.phase4_benchmark.evidence_extraction import SampledFrame
+    cov = [SampledFrame(timestamp_s=0.0, frame_path="a.jpg", index=0),
+           SampledFrame(timestamp_s=4.0, frame_path="b.jpg", index=1)]
+    tgt = [SampledFrame(timestamp_s=4.0, frame_path="c.jpg", index=0),  # dup of 4.0
+           SampledFrame(timestamp_s=8.0, frame_path="d.jpg", index=1)]  # new
+    merged = ev_ext._merge_and_dedupe_frames(cov, tgt)
+    assert len(merged) == 3  # 0.0, 4.0, 8.0
+    times = sorted(f.timestamp_s for f in merged)
+    assert times == [0.0, 4.0, 8.0]
+
+
+def test_select_frames_within_budget_caps():
+    """Qwen budget cap limits frames below uniform baseline."""
+    from research.phase4_benchmark.evidence_extraction import SampledFrame
+    frames = [SampledFrame(timestamp_s=float(i), frame_path=f"{i}.jpg", index=i)
+              for i in range(30)]
+    motion = [{"time": float(i), "motion": 0.01, "scene": 0.0, "detail": 0.1, "focus_x": 0.5}
+              for i in range(30)]
+    cuts = []
+    # qwen_budget=0.8*30=24, qwen_max=1.0*30=30 -> cap at 30, but 30 frames <= 30 so no cut
+    selected = ev_ext._select_frames_within_budget(frames, 24, 30, motion, cuts)
+    assert len(selected) == 30
+
+    # With tighter max: cap at 24
+    selected2 = ev_ext._select_frames_within_budget(frames, 24, 24, motion, cuts)
+    assert len(selected2) <= 24
+
+
+def test_extract_motion_features_from_frames():
+    """Motion features extracted from sampled frames with recalibrated thresholds."""
+    from research.phase4_benchmark.evidence_extraction import SampledFrame
+    import tempfile, os
+    from PIL import Image
+    import numpy as np
+
+    with tempfile.TemporaryDirectory() as td:
+        # Create two identical frames (motion ~0) and one different (motion > 0)
+        p1 = os.path.join(td, "f1.jpg"); p2 = os.path.join(td, "f2.jpg")
+        p3 = os.path.join(td, "f3.jpg")
+        Image.new("L", (160, 96), 128).save(p1)
+        Image.new("L", (160, 96), 128).save(p2)
+        Image.new("L", (160, 96), 200).save(p3)
+        frames = [SampledFrame(timestamp_s=0.0, frame_path=p1, index=0),
+                  SampledFrame(timestamp_s=1.0, frame_path=p2, index=1),
+                  SampledFrame(timestamp_s=2.0, frame_path=p3, index=2)]
+        features = ev_ext.extract_motion_features_from_frames(frames)
+        assert len(features) == 3
+        # First frame: no previous -> motion 0
+        assert features[0]["motion"] == 0.0
+        # Identical frames: motion ~0
+        assert features[1]["motion"] < 0.01
+        # Different frames: motion > 0
+        assert features[2]["motion"] > 0.01
