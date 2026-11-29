@@ -15,7 +15,7 @@ from pathlib import Path
 
 from research.phase4_benchmark import practical_validation
 from research.phase4_benchmark import creative_profile as creative_profile_mod
-from research.phase4_benchmark import reference_mechanisms as ref_mech
+from research.phase4_benchmark import creative_selection as sel_mech
 from research.phase4_benchmark.store import Store
 from research.phase4_benchmark.tests.fakes import FakeModel
 
@@ -44,12 +44,12 @@ def test_build_moment_guidance_uses_m22_module():
     assert "flexible guidance, not rigid rules" in text
 
 
-def test_build_edit_guidance_uses_reference_mechanisms():
+def test_build_edit_guidance_uses_creative_selection():
     profile = _profile()
-    text = ref_mech.build_reference_guidance(profile, "comedy")
+    text = sel_mech.build_guidance(profile, "comedy")
     assert "flexible, not rigid" in text
-    assert "E1 cut-on-absurdity" in text
-    assert "E8 emotional-release-into-absurdity" in text
+    assert "cut-on-absurdity" in text
+    assert "emotional-release-into-absurdity" in text
     assert "accept or veto" in text
 
 

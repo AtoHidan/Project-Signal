@@ -33,7 +33,7 @@ from typing import Any, Optional
 from . import config
 from . import moment_selection
 from . import editing_decisions
-from . import reference_mechanisms as ref_mech
+from . import creative_selection as sel_mech
 from . import creative_profile as creative_profile_mod
 from . import orchestrator
 from . import translator
@@ -239,9 +239,9 @@ def _build_segments_for_render(store: Store, source_identity: str,
 
 
 def _build_evidence_dict(store: Store, source_identity: str, info: dict) -> dict:
-    """Build evidence dict for reference_mechanisms from store rows.
+    """Build evidence dict for creative_selection from store rows.
 
-    Converts store evidence into the format expected by reference_mechanisms:
+    Converts store evidence into the format expected by creative_selection:
     segments, audio_rms, cuts, features, visual_events.
     """
     rows = store.query(limit=2000)
@@ -435,12 +435,12 @@ def run_autonomous_validation(
         # ---- 4. Build M2.2/M2.3/M3.2 guidance (assists model; model decides) ----
         profile_guidance = _build_profile_guidance(profile)
         moment_guidance = _build_moment_guidance(profile, editing_mode)
-        edit_guidance = ref_mech.build_reference_guidance(profile, editing_mode)
+        edit_guidance = sel_mech.build_guidance(profile, editing_mode)
         control.status("Built M2.2/M2.3/M3.2 creative guidance for model prompt")
 
         # ---- 5. Reference mechanism engineered candidates (guidance only) ----
-        ref_moments = ref_mech.select_reference_moments(evidence_dict, editing_mode, profile)
-        ref_edits = ref_mech.select_reference_edits(
+        ref_moments = sel_mech.select_moments(evidence_dict, editing_mode, profile)
+        ref_edits = sel_mech.select_edits(
             ref_moments, evidence_dict, editing_mode, profile,
             candidate_start, candidate_end,
         )
@@ -450,7 +450,7 @@ def run_autonomous_validation(
             ref_edits = [e for e in ref_edits
                          if not (e["type"] == "cut" and
                                  _is_in_any_window(e["start"], e["end"], setup_windows))]
-        ref_moments, ref_edits = ref_mech.score_and_rank(
+        ref_moments, ref_edits = sel_mech.score_and_rank(
             ref_moments, ref_edits, editing_mode, profile)
         control.status(f"Reference mechanisms: {len(ref_moments)} moments, "
                        f"{len(ref_edits)} edits (engineered candidates)")
@@ -566,13 +566,13 @@ def run_autonomous_validation(
             "edits_guidance": bool(edit_guidance),
             "reference_moments": len(ref_moments),
             "reference_edits": len(ref_edits),
-            "reference_mechanisms": ["e1_cut_on_absurdity", "e2_chaos_cutting",
-                                     "e3_frame_establish_before_setup",
-                                     "e4_dialogue_led_pacing",
-                                     "e5_reaction_window",
-                                     "e6_cut_density_escalation",
-                                     "e7_silence_buffer_after_violation",
-                                     "e8_emotional_release_into_absurdity"],
+            "creative_selection_techniques": ["cut_on_absurdity", "chaos_cutting",
+                                     "frame_establish_before_setup",
+                                     "dialogue_led_pacing",
+                                     "reaction_window",
+                                     "cut_density_escalation",
+                                     "silence_buffer_after_violation",
+                                     "emotional_release_into_absurdity"],
             "subtitles_disabled": True,
             "has_provenance": True,
         }
