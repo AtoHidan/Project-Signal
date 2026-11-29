@@ -217,7 +217,7 @@ FREEZE REPRESENTATION: a freeze is a held-frame EFFECT, not a zero-length span. 
 
 
 def run_creative(model, store, logger, evidence_text, objective=None, output_contract=None,
-                 profile_guidance=None):
+                 profile_guidance=None, moments=None, moment_guidance=None):
     """Single-turn creative plan. First attempt preserved in full; NO retry.
 
     ``profile_guidance`` (when provided) is injected into the user prompt as
@@ -225,6 +225,12 @@ def run_creative(model, store, logger, evidence_text, objective=None, output_con
     Profile parameters are guidance, not rigid rules; the model decides whether
     to apply each technique based on footage context and evidence, and records
     applied_profile / applied_foundations in model_evidence.
+
+    ``moments`` (when provided) is a list of pre-selected contextual moments
+    (setup, payoff, reaction, skilled gameplay, narrative significance) with
+    provenance. ``moment_guidance`` is injected into the user prompt as flexible
+    moment-selection guidance; the model decides which moments to use based on
+    evidence and may record applied_moments in model_evidence.
     """
     objective = objective or CREATIVE_OBJECTIVE
     output_contract = output_contract or OUTPUT_CONTRACT
@@ -232,13 +238,17 @@ def run_creative(model, store, logger, evidence_text, objective=None, output_con
     guidance = None
     gm = None
     if profile_guidance:
-        # Reserve part of the evidence token budget for the profile guidance so
-        # the combined prompt stays within ctx. Guidance is bounded first;
-        # evidence receives the remainder.
         g_est = _est_tokens(profile_guidance) + 1
         guidance_budget = max(128, min(g_est, tb // 4))
         guidance, gm = _bound_text(profile_guidance, guidance_budget)
         tb = tb - guidance_budget
+    moment_guidance_bounded = None
+    mm = None
+    if moment_guidance:
+        m_est = _est_tokens(moment_guidance) + 1
+        moment_budget = max(128, min(m_est, tb // 4))
+        moment_guidance_bounded, mm = _bound_text(moment_guidance, moment_budget)
+        tb = tb - moment_budget
     if evidence_text is None:
         evidence_text, em = build_evidence_text_bounded(store, tb)
     else:
@@ -247,10 +257,17 @@ def run_creative(model, store, logger, evidence_text, objective=None, output_con
         logger.log("evidence_bounded", actor="engineering", stage="creative", **em)
         if gm:
             logger.log("profile_guidance_bounded", actor="engineering", stage="creative", **gm)
+        if mm:
+            logger.log("moment_guidance_bounded", actor="engineering", stage="creative", **mm)
     parts = [objective, output_contract]
     if guidance:
         parts.append(guidance)
+    if moment_guidance_bounded:
+        parts.append(moment_guidance_bounded)
     parts.append(f"EVIDENCE:\n{evidence_text}")
+    if moments:
+        parts.append("PRE-SELECTED MOMENTS (engineered, for reference only; the model may accept or veto each):\n"
+                     + "\n".join(f"- [{m['type']}] {m['start']}s-{m['end']}s score={m.get('score',0):.2f} {m.get('reason','')}" for m in moments))
     msgs = [{"role": "system", "content": "You are a creative-reasoning analyst. You reason ONLY over provided grounded evidence."},
             {"role": "user", "content": "\n\n".join(parts)}]
     res = model.chat(msgs, config.BUDGETS["controller_max_tokens_per_step"])

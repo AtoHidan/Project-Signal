@@ -14,4 +14,5 @@ __all__ = [
     "orchestrator",
     "evaluate",
     "creative_profile",
+    "moment_selection",
 ]
