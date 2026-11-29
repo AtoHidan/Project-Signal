@@ -216,8 +216,16 @@ Rules: spans must be in source chronological order; speed>1 is not allowed; only
 FREEZE REPRESENTATION: a freeze is a held-frame EFFECT, not a zero-length span. Every span MUST have a valid source range with end >= start + 0.1 (seconds). To hold on a single moment, give that span a minimal valid source range around the moment (start=moment, end=moment+0.1) and set "freeze" to the desired hold length in seconds (0-2). NEVER set start==end; a zero-length span is invalid and will not be rendered."""
 
 
-def run_creative(model, store, logger, evidence_text, objective=None, output_contract=None):
-    """Single-turn creative plan. First attempt preserved in full; NO retry."""
+def run_creative(model, store, logger, evidence_text, objective=None, output_contract=None,
+                 profile_guidance=None):
+    """Single-turn creative plan. First attempt preserved in full; NO retry.
+
+    ``profile_guidance`` (when provided) is injected into the user prompt as
+    flexible creative-technique guidance from the reusable creative profile.
+    Profile parameters are guidance, not rigid rules; the model decides whether
+    to apply each technique based on footage context and evidence, and records
+    applied_profile / applied_foundations in model_evidence.
+    """
     objective = objective or CREATIVE_OBJECTIVE
     output_contract = output_contract or OUTPUT_CONTRACT
     tb = evidence_token_budget(config.BUDGETS)
@@ -227,8 +235,12 @@ def run_creative(model, store, logger, evidence_text, objective=None, output_con
         evidence_text, em = _bound_text(evidence_text, tb)
     if logger:
         logger.log("evidence_bounded", actor="engineering", stage="creative", **em)
+    parts = [objective, output_contract]
+    if profile_guidance:
+        parts.append(profile_guidance)
+    parts.append(f"EVIDENCE:\n{evidence_text}")
     msgs = [{"role": "system", "content": "You are a creative-reasoning analyst. You reason ONLY over provided grounded evidence."},
-            {"role": "user", "content": f"{objective}\n\n{output_contract}\n\nEVIDENCE:\n{evidence_text}"}]
+            {"role": "user", "content": "\n\n".join(parts)}]
     res = model.chat(msgs, config.BUDGETS["controller_max_tokens_per_step"])
     raw = res.get("content", "")
     reasoning = res.get("reasoning_content", "")

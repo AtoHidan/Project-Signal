@@ -13,4 +13,5 @@ __all__ = [
     "perception",
     "orchestrator",
     "evaluate",
+    "creative_profile",
 ]
