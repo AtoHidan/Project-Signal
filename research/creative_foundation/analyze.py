@@ -201,7 +201,7 @@ def stage_combined(video, d, force, threshold=0.3, limit=None, hwaccel="amf"):
     RDNA2 (RX 6800 XT) exposes AV1 decode through the AMF path (not d3d11va).
     """
     cp, ap = stage_path(d, "cuts"), stage_path(d, "audio")
-    wav = d / "audio16k.wav"
+    wav = (d / "audio16k.wav").resolve()
     if cp.exists() and ap.exists() and not force:
         return json.loads(cp.read_text(encoding="utf-8")), json.loads(ap.read_text(encoding="utf-8"))
     probe_info = json.loads(stage_path(d, "probe").read_text(encoding="utf-8"))
@@ -272,7 +272,7 @@ def stage_transcript(video, d, force, ctrl):
     if p.exists() and not force:
         return json.loads(p.read_text(encoding="utf-8"))
     log(f"[{video}] transcript: extracting 16k mono wav ...")
-    wav = d / "audio16k.wav"
+    wav = (d / "audio16k.wav").resolve()
     if not wav.exists():
         run([FFMPEG, "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", VIDEOS[video],
              "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(wav)])
@@ -317,7 +317,7 @@ def stage_visual(video, d, force, keyframes, ctrl, max_frames=12):
     p = stage_path(d, "visual")
     if p.exists() and not force:
         return json.loads(p.read_text(encoding="utf-8"))
-    from research.phase4_benchmark.perception import Qwen3VLClient
+    from research.phase4_benchmark.run_benchmark import Qwen3VLClient
     frames = [(f["t"], f["path"]) for f in keyframes["frames"][:max_frames]]
     log(f"[{video}] visual: targeted Qwen3-VL on {len(frames)} keyframes ...")
     safety.set_phase("visual")
