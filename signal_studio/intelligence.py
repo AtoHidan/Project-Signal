@@ -136,7 +136,7 @@ class LocalModel:
         if self.backend=="Vulkan": args += ["--device","Vulkan0"]
         if self.vision and len(files)>1:
             args += ["--mmproj",str(self.root/self.pack/files[1])]
-            if self.pack in {"qwen3vl","qwen3vl8"}: args += ["--image-min-tokens","1024","--image-max-tokens","1024"]
+            if self.pack in {"qwen3vl","qwen3vl8"}: args += ["--image-min-tokens","512","--image-max-tokens","512"]
             if self.backend=="CPU": args += ["--no-mmproj-offload"]
         self.log = tempfile.TemporaryFile()
         self.process = spawn(args,stdout=self.log,stderr=self.log)
@@ -237,7 +237,7 @@ class LocalModel:
             text_messages.append({**message, 'content': content})
         rendered = self._json_request('/apply-template', {'messages': text_messages})['prompt']
         count = len(self._json_request('/tokenize', {'content': rendered, 'add_special': False, 'parse_special': True})['tokens'])
-        return count + images * (1100 if self.pack in {'qwen3vl','qwen3vl8'} else 2048)
+        return count + images * (600 if self.pack in {'qwen3vl','qwen3vl8'} else 2048)
 
     def _request_once(self, messages, max_tokens=220, schema=None):
         payload = {"messages":messages,"temperature":0.15,"max_tokens":max_tokens,"stream":False,"seed":17}
