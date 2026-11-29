@@ -1,9 +1,10 @@
 """Reference-mechanism engineered rules for the experimental creative planning pipeline.
 
-Implements E1-E8: deterministic, provenance-tagged editing mechanisms reverse-
-engineered from the two Stimpee reference videos (cached evidence only). Every
-mechanism emits CANDIDATES (source='engineered') that the model may accept or
-veto via orchestrator.run_creative() — rules never mandate.
+Implements E1-E8: deterministic, provenance-tagged editing mechanisms derived from
+creative reference analysis. Every mechanism emits CANDIDATES (source='engineered')
+that the model may accept or veto via orchestrator.run_creative() — rules never
+mandate. All detection uses generic linguistic and structural markers; no
+reference-specific joke keywords or timestamps are hardcoded.
 
 Reuses evidence formats from moment_selection.py / editing_decisions.py:
   evidence = {
@@ -20,6 +21,7 @@ inference, no production modifications, no Attempt 7.
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 
 
@@ -53,25 +55,75 @@ def _has_question(text):
 
 
 def _has_exclamation(text):
+    """Generic intensity markers only — no reference-specific words."""
     t = (text or "").strip()
     if "!" in t or t.isupper():
         return True
     tl = t.casefold()
-    # word-boundary-aware keyword match to avoid "hell" matching "hello"
-    import re as _re
-    return any(_re.search(r"\b" + _re.escape(w) + r"\b", tl) for w in ("omg", "wtf", "damn", "shit", "hell"))
+    # word-boundary-aware keyword match for general intensity markers
+    return any(re.search(r"\b" + re.escape(w) + r"\b", tl) for w in ("wow", "omg", "no", "stop", "wait", "help", "oh", "no way"))
 
 
 def _is_confusion(text):
+    """Generic hesitation/uncertainty markers — no reference-specific words."""
     t = (text or "").casefold()
-    return any(w in t for w in ("what", "huh", "squish", "confused", "don't understand", "wait"))
+    return any(re.search(r"\b" + re.escape(w) + r"\b", t) for w in ("what", "huh", "confused", "don't understand", "wait", "i don't know", "i mean"))
 
 
 def _is_absurdist(text):
-    t = (text or "").casefold()
-    markers = ("smudge bath", "spunk bath", "grandma", "butt", "booty", "nuts", "cake", "peach",
-               "trap", "garage door", "dad's dick", "kissed the lizard")
-    return any(m in t for m in markers)
+    """Generic structural absurdity markers — no reference-specific joke keywords.
+
+    Detects linguistic patterns associated with comedic/dramatic punchlines:
+    exaggeration/intensifiers, contrast markers, self-reference, exclamation,
+    and short fragment structure (typical of punchlines). Requires at least two
+    independent signals to avoid false positives on normal dialogue.
+    """
+    t = (text or "").strip()
+    tl = t.casefold()
+    words = tl.split()
+    word_count = len(words)
+
+    # Must be a short-to-medium segment (1-12 words) to be a punchline candidate
+    if word_count < 1 or word_count > 12:
+        return False
+
+    # Don't treat pure questions as absurdist — questions are normal dialogue
+    if t.endswith("?"):
+        return False
+
+    signals = 0
+
+    # Short fragment (1-4 words) is typical of a punchline/non-sequitur
+    if word_count <= 4:
+        signals += 1
+
+    # Exaggeration/intensifiers
+    if any(re.search(r"\b" + re.escape(w) + r"\b", tl) for w in ("so", "really", "very", "totally", "completely", "absolutely", "incredibly", "literally", "actually", "just", "super")):
+        signals += 1
+
+    # Contrast/non-sequitur markers (sudden shift)
+    if any(re.search(r"\b" + re.escape(w) + r"\b", tl) for w in ("but", "however", "yet", "although", "suddenly", "wait", "meanwhile", "instead", "actually")):
+        signals += 1
+
+    # Self-reference / meta-commentary
+    if any(re.search(r"\b" + re.escape(w) + r"\b", tl) for w in ("i mean", "i guess", "i think", "i believe", "like", "you know", "i say")):
+        signals += 1
+
+    # Exclamation ending (punctuated punchline, not question)
+    if t.endswith("!") or "!" in t:
+        signals += 1
+
+    # Word repetition within segment (e.g., "I love it, I love it")
+    if word_count > 2 and len(set(words)) < len(words):
+        signals += 1
+
+    return signals >= 2
+
+
+def _opening_phrase(text, n=3):
+    """First n words of a segment, used for frame-group detection."""
+    words = (text or "").strip().split()
+    return " ".join(words[:n]).casefold() if words else ""
 
 
 def _technique_param(profile, index, pname, default):
@@ -123,9 +175,10 @@ def select_reference_edits(moments, evidence, editing_mode, profile, candidate_s
 
 def build_reference_guidance(profile, editing_mode):
     """Build flexible guidance text describing E1-E8 mechanisms for the model
-    prompt. Profile parameters are guidance, not rigid rules."""
+    prompt. Profile parameters are guidance, not rigid rules. No reference-
+    specific jokes or timestamps are referenced."""
     lines = []
-    lines.append("REFERENCE-MECHANISM GUIDANCE (Stimpee-inspired, flexible, not rigid):")
+    lines.append("REFERENCE-MECHANISM GUIDANCE (flexible, not rigid):")
     lines.append("")
     lines.append(
         "Apply context-driven editing mechanisms only where evidence supports them. "
@@ -133,7 +186,7 @@ def build_reference_guidance(profile, editing_mode):
         "The model may accept or veto any candidate."
     )
     lines.append("")
-    lines.append("E1 cut-on-absurdity: cut at start AND end of short absurdist segments (<1.5s).")
+    lines.append("E1 cut-on-absurdity: cut at start AND end of short absurdist segments (<3.0s).")
     lines.append("E2 chaos-cutting: during RMS/audio surges + emotional dialogue, cut at audio peaks.")
     lines.append("E3 frame-establish-before-setup: no cut during a setup line that follows a cut by <1s.")
     lines.append("E4 dialogue-led-pacing: during Q&A back-and-forth (gap <1s), suppress cuts; let banter play.")
@@ -153,8 +206,8 @@ def build_reference_guidance(profile, editing_mode):
 def _e1_cut_on_absurdity(evidence, profile):
     """Cut at start AND end of short absurdist segments (<3.0s).
 
-    Verified: Rust cut at 879.417s = start of "I love when his butt..." (879.426s, 2.93s).
-    Zombie lizard cuts (501.817-502.917s) fall within E2 chaos-cutting territory.
+    Generic structural detection: short segments with exaggeration, contrast,
+    self-reference, or punctuated punchline endings.
     """
     moments = []
     for seg in _dialogue(evidence):
@@ -210,8 +263,8 @@ def _e1_cut_on_absurdity_edits(evidence, profile, candidate_start, candidate_end
 def _e2_chaos_cutting(evidence, profile, candidate_start, candidate_end):
     """During RMS/audio surges + emotional dialogue, cut at audio peaks.
 
-    Verified: Rust cuts 608.683s & 608.767s (0.084s apart) during
-    "I can't take this shit no more, man." (607.728–612.868s).
+    Generic: any audio surge above local median + 3db paired with emotional
+    dialogue (exclamation or emotional keywords) triggers a cut at the peak.
     """
     edits = []
     audio = _audio_rms(evidence)
@@ -225,7 +278,7 @@ def _e2_chaos_cutting(evidence, profile, candidate_start, candidate_end):
     local_median = sorted(rms_values)[len(rms_values) // 2]
     surge_threshold = local_median + 3.0
 
-    emotional_keywords = ("shit", "damn", "hell", "wtf", "omg", "no", "stop", "wait", "help", "sorry")
+    emotional_keywords = ("no", "stop", "wait", "help", "wow", "omg", "oh")
 
     for a in audio:
         rms = a.get("rms")
@@ -269,14 +322,11 @@ def _e2_chaos_cutting(evidence, profile, candidate_start, candidate_end):
 def _e3_frame_establish_before_setup(moments, evidence, profile, candidate_start, candidate_end):
     """No cut during a setup line that follows a cut by <1s.
 
-    Verified: Zombie cut at 349.533s → "Steam has tried to ban me." (350.168s, 0.63s later).
+    Generic: when a setup segment (>1.5s) follows a cut by less than 1s, the
+    editor preserves visual stability so the audience focuses on the setup
+    before the punchline lands.
     This is a SUPPRESSION rule: it removes cut candidates, not adds them.
-    Implemented by returning an empty edit list and relying on the caller to
-    filter cuts that fall within setup segments.
     """
-    # E3 is a suppression rule: mark setup segments that follow a cut by <1s
-    # so the caller can avoid cutting them. Return empty edits; suppression
-    # happens at the merge/call site via context_refs.
     cuts = _cuts(evidence)
     dialogue = _dialogue(evidence)
     setup_windows = []
@@ -304,8 +354,8 @@ def _is_in_setup_window(t, setup_windows):
 def _e4_dialogue_led_pacing(evidence, profile):
     """During Q&A back-and-forth (gap <1s), suppress cuts; let banter play.
 
-    Verified: Zombie NO cuts 15.767–98.333s (82s continuous) covering
-    smudge-bath joke (46.748–82.46s).
+    Generic: continuous dialogue segments with short gaps (<1s) and question
+    density >= 15% form a banter span where cuts are suppressed.
     """
     moments = []
     dialogue = _dialogue(evidence)
@@ -353,15 +403,16 @@ def _e4_dialogue_led_pacing(evidence, profile):
 def _e5_reaction_window(evidence, profile):
     """After a confusion line, preserve the gap; cut only at punchline start.
 
-    Verified: Zombie "Squish what my ass?" (176.172–178.162s) → "my dad's dick."
-    (180.0–180.62s). Cut 179.267s before confusion, 181.2s after punchline.
+    Generic: when a segment expresses confusion/hesitation followed within 2s
+    by an absurdist punchline, preserve the gap between them — cut only at the
+    punchline start so the audience's confusion registers.
     """
     moments = []
     dialogue = _dialogue(evidence)
     for i, seg in enumerate(dialogue):
         if not _is_confusion(seg.get("text", "")):
             continue
-        # Look for non-sequitur punchline within 2s after this confusion line
+        # Look for absurdist punchline within 2s after this confusion line
         for j in range(i + 1, min(i + 4, len(dialogue))):
             later = dialogue[j]
             gap = later["start"] - seg["end"]
@@ -374,7 +425,7 @@ def _e5_reaction_window(evidence, profile):
                     "type": "payoff",
                     "base_score": 0.75,
                     "evidence_ids": [f"reaction_{seg['start']}_{seg['end']}", f"punchline_{later['start']}_{later['end']}"],
-                    "reason": f"Reaction window: confusion '{seg['text'][:30]}...' → absurdist punchline (E5).",
+                    "reason": f"Reaction window: confusion → absurdist punchline (E5).",
                     "source": "engineered",
                     "technique": "reaction_window",
                     "context_refs": [],
@@ -390,31 +441,31 @@ def _e5_reaction_window(evidence, profile):
 def _e6_cut_density_escalation(evidence, profile):
     """Toward a repeated-frame payoff, increase cut density.
 
-    Verified: Zombie "50-year-old boy" 19s→4.7s→2.8s. Rust butt ×5:
-    2.93s→1.49s.
+    Generic: groups segments by shared opening phrase (first 3 words), then
+    detects progressive duration compression (each instance shorter than the
+    prior) within a sliding window of >=3 instances. Cuts are placed at each
+    compressed instance boundary, with density increasing toward the final
+    payoff.
     """
     edits = []
     dialogue = _dialogue(evidence)
     if len(dialogue) < 3:
         return edits
 
-    # Group segments by shared frame keyword
+    # Group segments by shared opening phrase (first 3 words)
     frame_groups = {}
     for seg in dialogue:
-        text = seg.get("text", "").casefold()
-        for kw in ("i love", "i'm a", "i literally", "boy", "you are", "he's", "she's"):
-            if kw in text:
-                frame_groups.setdefault(kw, []).append(seg)
-                break
+        phrase = _opening_phrase(seg.get("text", ""), n=3)
+        if phrase:
+            frame_groups.setdefault(phrase, []).append(seg)
 
-    for kw, group in frame_groups.items():
+    for phrase, group in frame_groups.items():
         if len(group) < 3:
             continue
         group.sort(key=lambda s: s["start"])
         durations = [s["end"] - s["start"] for s in group]
         # Sliding-window progressive compression: find sub-sequence of >=3 where
-        # each duration is strictly shorter than the prior (e.g. Rust butt:
-        # 3.02s -> 1.74s -> 1.54s -> 1.49s despite first two being 2.93s/3.02s)
+        # each duration is strictly shorter than the prior
         best_run = []
         cur_run = [durations[0]]
         for d in durations[1:]:
@@ -444,7 +495,7 @@ def _e6_cut_density_escalation(evidence, profile):
                 "focus_x": 0.5,
                 "audio_intent": "preserve_dialogue",
                 "effects": ["transition"],
-                "reason": f"Cut-density escalation: frame '{kw}' instance {i+1}→{i+2} (E6).",
+                "reason": f"Cut-density escalation: frame '{phrase}' instance {i+1}→{i+2} (E6).",
                 "source": "engineered",
                 "technique": "cut_density_escalation",
                 "context_refs": [],
@@ -459,7 +510,9 @@ def _e6_cut_density_escalation(evidence, profile):
 def _e7_silence_buffer_after_violation(evidence, profile, candidate_start, candidate_end):
     """After a format violation (ad/cold open), ensure >=1s silence gap.
 
-    Verified: Rust ad read ends 20.76s → silence 20.881–21.226s → gameplay 25.412s.
+    Generic: when the first segment is a long monologue (>15s from start) and
+    is followed by a different content type after a gap <1s, emit a pacing edit
+    to extend the silence buffer so the subversion lands.
     """
     edits = []
     dialogue = _dialogue(evidence)
@@ -469,7 +522,7 @@ def _e7_silence_buffer_after_violation(evidence, profile, candidate_start, candi
     if first["start"] > candidate_start + 5.0:
         # Not a cold open at video start
         return edits
-    # Find first gameplay/audio segment after the first monologue
+    # Find first segment after the first monologue
     next_seg = dialogue[1] if len(dialogue) > 1 else None
     if not next_seg:
         return edits
@@ -490,7 +543,7 @@ def _e7_silence_buffer_after_violation(evidence, profile, candidate_start, candi
             "focus_x": 0.5,
             "audio_intent": "silence_buffer",
             "effects": [],
-            "reason": f"Silence buffer after format violation: extend gap to >=1s (E7).",
+            "reason": "Silence buffer after format violation: extend gap to >=1s (E7).",
             "source": "engineered",
             "technique": "silence_buffer_after_violation",
             "context_refs": [],
@@ -505,9 +558,9 @@ def _e7_silence_buffer_after_violation(evidence, profile, candidate_start, candi
 def _e8_emotional_release_into_absurdity(evidence, profile):
     """After a shout/exclamation, cut at the absurdist segment start.
 
-    Verified: Rust "Nothing in there" (874.304s) → "Idiot." (875.304s) →
-    "I'M SORRY, WILDNESS!" shouted (877.384s) → absurdist butt (879.426s).
-    Cut at 879.417s.
+    Generic: an exclamation/all-caps segment followed within 2s by an absurdist
+    segment triggers a cut at the absurdist segment start. The emotional release
+    lowers the audience's guard, making the absurdity land harder.
     """
     moments = []
     dialogue = _dialogue(evidence)
@@ -527,7 +580,7 @@ def _e8_emotional_release_into_absurdity(evidence, profile):
                     "type": "payoff",
                     "base_score": 0.8,
                     "evidence_ids": [f"shout_{seg['start']}_{seg['end']}", f"absurd_{later['start']}_{later['end']}"],
-                    "reason": f"Emotional release into absurdity: shout '{seg['text'][:30]}...' → absurdist '{later['text'][:30]}...' (E8).",
+                    "reason": "Emotional release into absurdity: shout → absurdist (E8).",
                     "source": "engineered",
                     "technique": "emotional_release_into_absurdity",
                     "context_refs": [],

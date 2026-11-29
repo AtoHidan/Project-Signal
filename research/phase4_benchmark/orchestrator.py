@@ -295,7 +295,7 @@ def run_creative(model, store, logger, evidence_text, objective=None, output_con
         bounded_edits = sorted(edits, key=lambda e: e.get("score", 0), reverse=True)[:8]
         parts.append("PRE-SELECTED EDITING DECISIONS (engineered, for reference only; the model may accept or veto each):\n"
                      + "\n".join(f"- [{e['type']}] {e['start']}s-{e['end']}s score={e.get('score',0):.2f} {e.get('reason','')}" for e in bounded_edits))
-    msgs = [{"role": "system", "content": "You are a creative-reasoning analyst. You reason ONLY over provided grounded evidence."},
+    msgs = [{"role": "system", "content": "You are an experienced professional gameplay video editor and creative director. You prioritize entertainment, storytelling, meaningful moment selection, and purposeful editing over arbitrary effects. You select moments based on their narrative role (setup, payoff, reaction, skilled gameplay, narrative significance) and apply editing techniques (cuts, pacing, transitions, zooms, replays, sound design, narrative structure) only where they serve the story. Every effect must have a creative purpose. You reason ONLY over provided grounded evidence."},
             {"role": "user", "content": "\n\n".join(parts)}]
     res = model.chat(msgs, config.BUDGETS["controller_max_tokens_per_step"])
     raw = res.get("content", "")

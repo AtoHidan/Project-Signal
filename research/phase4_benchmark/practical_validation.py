@@ -1,13 +1,13 @@
-"""Practical video validation for M2.4 — autonomous creative run end-to-end.
+"""Practical video validation for M3.3 — autonomous creative run end-to-end.
 
-Integrates the creative profile (M2.1), contextual moment selection (M2.2), and
-creative editing decisions (M2.3) into the existing experimental pipeline via
-model-driven creative judgment (``orchestrator.run_creative``). The M2.2/M2.3
-modules provide GUIDANCE ONLY — injected into the model prompt — while the model
-makes all creative decisions (spans, effects, zooms, replays, sound design,
-narrative structure).
+Integrates the creative profile (M2.1), contextual moment selection (M2.2),
+creative editing decisions (M2.3), and reference mechanisms (M3.2) into the
+existing experimental pipeline via model-driven creative judgment
+(``orchestrator.run_creative``). The M2.2/M2.3/M3.2 modules provide GUIDANCE
+ONLY — injected into the model prompt — while the model makes all creative
+decisions (spans, effects, zooms, replays, sound design, narrative structure).
 
-Reuses cached GTA gameplay evidence and existing rendering infrastructure to
+Reuses cached perception evidence and existing rendering infrastructure to
 produce a playable video. Restores the real SafetyController and live resource
 monitoring. Disables subtitles for this validation only. Enables supported
 creative effects according to model decisions (via the translator's feature
@@ -33,6 +33,7 @@ from typing import Any, Optional
 from . import config
 from . import moment_selection
 from . import editing_decisions
+from . import reference_mechanisms as ref_mech
 from . import creative_profile as creative_profile_mod
 from . import orchestrator
 from . import translator
@@ -55,7 +56,6 @@ ATTEMPT_6_SOURCE_SECONDS = 1101.123583
 ATTEMPT_6_SOURCE_PER_WALL = 7.63
 ATTEMPT_6_PEAK_RSS_MB = 5282.3
 ATTEMPT_6_JOB_ID = 4
-
 
 # ---------------------------------------------------------------------------
 # Real model client (GPT-OSS 20B via llama-server), same pattern as run_benchmark
@@ -189,10 +189,19 @@ def _load_cached_evidence(store: Store, source_identity: str) -> int:
     return added
 
 
-def _build_evidence_text(store: Store, source_identity: str, limit: int = 400) -> str:
-    """Build bounded evidence text from the store for the model prompt."""
+def _build_evidence_text(store: Store, source_identity: str,
+                         candidate_start: float, candidate_end: float,
+                         limit: int = 400) -> str:
+    """Build bounded evidence text from the store for the model prompt.
+
+    Only evidence within the candidate range is included, so the model reasons
+    about the relevant footage segment, not the entire source.
+    """
     rows = store.query(limit=limit)
     rows = [r for r in rows if r.get("source_identity") == source_identity]
+    rows = [r for r in rows
+            if (r.get("timestamp_s") is not None
+                and candidate_start <= r["timestamp_s"] <= candidate_end)]
     lines = []
     for r in rows:
         ts = r.get("timestamp_s")
@@ -229,6 +238,75 @@ def _build_segments_for_render(store: Store, source_identity: str,
     return sorted(segments, key=lambda s: s["start"])
 
 
+def _build_evidence_dict(store: Store, source_identity: str, info: dict) -> dict:
+    """Build evidence dict for reference_mechanisms from store rows.
+
+    Converts store evidence into the format expected by reference_mechanisms:
+    segments, audio_rms, cuts, features, visual_events.
+    """
+    rows = store.query(limit=2000)
+    rows = [r for r in rows if r.get("source_identity") == source_identity]
+
+    segments = []
+    audio_rms = []
+    cuts = []
+    features = []
+    visual_events = []
+
+    for r in rows:
+        ts = r.get("timestamp_s")
+        if ts is None:
+            continue
+        modality = r.get("modality", "visual")
+        kind = r.get("kind", "observation")
+        text = r.get("text", "")
+        conf = r.get("confidence", 0.5)
+
+        if modality == "transcript":
+            segments.append({
+                "start": round(max(0.0, ts - 1.0), 3),
+                "end": round(ts + 2.0, 3),
+                "text": text,
+                "confidence": float(conf) if isinstance(conf, (int, float)) else 0.5,
+            })
+        elif modality == "audio":
+            audio_rms.append({
+                "time": round(ts, 3),
+                "rms": float(conf) if isinstance(conf, (int, float)) else None,
+            })
+        elif modality == "visual":
+            visual_events.append({
+                "timestamp": round(ts, 3),
+                "description": text,
+                "kind": kind,
+                "confidence": float(conf) if isinstance(conf, (int, float)) else 0.5,
+            })
+
+    # Build cuts from visual event boundaries (approximate)
+    cut_times = sorted({r.get("timestamp_s") for r in rows
+                        if r.get("timestamp_s") is not None and
+                        r.get("modality") == "visual" and
+                        r.get("kind") == "cut"})
+    cuts = [{"start": t, "end": t} for t in cut_times]
+
+    return {
+        "duration": info.get("duration", 0.0),
+        "segments": sorted(segments, key=lambda s: s["start"]),
+        "audio_rms": sorted(audio_rms, key=lambda a: a["time"]),
+        "cuts": cuts,
+        "features": features,
+        "visual_events": sorted(visual_events, key=lambda v: v["timestamp"]),
+    }
+
+
+def _is_in_any_window(t: float, windows: list) -> bool:
+    """Check if time t falls within any window [start, end]."""
+    for w in windows:
+        if w["start"] <= t <= w["end"]:
+            return True
+    return False
+
+
 # ---------------------------------------------------------------------------
 # Guidance building (M2.2 / M2.3 modules assist the model; they do not decide)
 # ---------------------------------------------------------------------------
@@ -260,17 +338,6 @@ def _build_moment_guidance(profile: dict, editing_mode: str) -> str:
     """Build moment-selection guidance from M2.2 module (guidance only)."""
     technique_ids = [t["id"] for t in profile.get("techniques", [])]
     return moment_selection.build_moment_guidance(profile, editing_mode, technique_ids)
-
-
-def _build_edit_guidance(profile: dict, editing_mode: str) -> str:
-    """Build editing-decision guidance from M2.3 module (guidance only)."""
-    # Provide representative edit types as guidance; the model decides which to apply.
-    edit_types = ["cut", "pacing", "transition", "zoom", "replay", "sound_design", "narrative"]
-    edit_dicts = [{"start": 0.0, "end": 1.0, "type": t, "score": 0.5,
-                   "evidence_ids": [], "reason": f"{t} technique available",
-                   "source": "engineered", "technique": "engineered"}
-                  for t in edit_types]
-    return editing_decisions.build_edit_guidance(edit_dicts, editing_mode, profile)
 
 
 # ---------------------------------------------------------------------------
@@ -320,7 +387,7 @@ def run_autonomous_validation(
     candidate_end = min(candidate_end, info["duration"])
 
     # ---- 2. Output directory + Store + Logger + ResourceSampler ----
-    dest = Path(destination or (config.EXPORT_DIR / "m2.4-validation"))
+    dest = Path(destination or (config.EXPORT_DIR / "m3.3-validation"))
     dest.mkdir(parents=True, exist_ok=True)
     store = Store(dest / "signal.db")
     logger = Logger(dest / "decisions.jsonl", echo=True)
@@ -349,10 +416,10 @@ def run_autonomous_validation(
 
         # ---- 3. Load cached perception evidence (reuse, no new perception) ----
         evidence_rows = _load_cached_evidence(store, source)
-        store.set_meta("m2.4.source", source)
-        store.set_meta("m2.4.editing_mode", editing_mode)
-        store.set_meta("m2.4.candidate_start", str(candidate_start))
-        store.set_meta("m2.4.candidate_end", str(candidate_end))
+        store.set_meta("m3.3.source", source)
+        store.set_meta("m3.3.editing_mode", editing_mode)
+        store.set_meta("m3.3.candidate_start", str(candidate_start))
+        store.set_meta("m3.3.candidate_end", str(candidate_end))
         store.log_first_attempt(
             step=1, stage="evidence_load",
             raw_output=json.dumps({"rows_loaded": evidence_rows}),
@@ -360,15 +427,35 @@ def run_autonomous_validation(
             reasoning_content=f"Loaded {evidence_rows} cached perception rows for {source}",
         )
         control.status(f"Loaded {evidence_rows} cached evidence rows")
-        evidence_text = _build_evidence_text(store, source)
+        evidence_text = _build_evidence_text(store, source, candidate_start, candidate_end)
 
-        # ---- 4. Build M2.2/M2.3 guidance (assists model; model decides) ----
+        # ---- Build evidence dict for reference mechanisms (from store) ----
+        evidence_dict = _build_evidence_dict(store, source, info)
+
+        # ---- 4. Build M2.2/M2.3/M3.2 guidance (assists model; model decides) ----
         profile_guidance = _build_profile_guidance(profile)
         moment_guidance = _build_moment_guidance(profile, editing_mode)
-        edit_guidance = _build_edit_guidance(profile, editing_mode)
-        control.status("Built M2.2/M2.3 creative guidance for model prompt")
+        edit_guidance = ref_mech.build_reference_guidance(profile, editing_mode)
+        control.status("Built M2.2/M2.3/M3.2 creative guidance for model prompt")
 
-        # ---- 5. Model-driven creative judgment via orchestrator.run_creative ----
+        # ---- 5. Reference mechanism engineered candidates (guidance only) ----
+        ref_moments = ref_mech.select_reference_moments(evidence_dict, editing_mode, profile)
+        ref_edits = ref_mech.select_reference_edits(
+            ref_moments, evidence_dict, editing_mode, profile,
+            candidate_start, candidate_end,
+        )
+        # Apply E3 dialogue protection: suppress cut edits within setup windows
+        setup_windows = evidence_dict.get("_setup_windows", [])
+        if setup_windows:
+            ref_edits = [e for e in ref_edits
+                         if not (e["type"] == "cut" and
+                                 _is_in_any_window(e["start"], e["end"], setup_windows))]
+        ref_moments, ref_edits = ref_mech.score_and_rank(
+            ref_moments, ref_edits, editing_mode, profile)
+        control.status(f"Reference mechanisms: {len(ref_moments)} moments, "
+                       f"{len(ref_edits)} edits (engineered candidates)")
+
+        # ---- 6. Model-driven creative judgment via orchestrator.run_creative ----
         safety.set_phase("creative")
         control.status("Running model-driven creative reasoning (run_creative)")
         if model is None:
@@ -377,13 +464,24 @@ def run_autonomous_validation(
         else:
             own_model = False
 
+        # Scope the creative objective to the candidate range so the model knows
+        # which segment to edit.
+        ranged_objective = (
+            f"{orchestrator.CREATIVE_OBJECTIVE}\n\nSelect spans only within the range "
+            f"[{candidate_start}s, {candidate_end}s]. Do not select spans outside "
+            f"this range."
+        )
+
         with model if own_model else _nullcontext(model):
             active_proc = getattr(model, "proc", None)
             model_json, ok, raw = orchestrator.run_creative(
                 model, store, logger, evidence_text,
+                objective=ranged_objective,
                 profile_guidance=profile_guidance,
                 moment_guidance=moment_guidance,
                 edit_guidance=edit_guidance,
+                moments=ref_moments,
+                edits=ref_edits,
             )
         control.status(f"Model creative judgment complete: parsed_ok={ok}")
 
@@ -394,6 +492,26 @@ def run_autonomous_validation(
         t_ok = False
         conflicts = []
         if ok and model_json:
+            # Clamp model span start/end to candidate range (minor numeric clamp,
+            # not selection-altering: model still decides which moments to select)
+            clamped_spans = []
+            for s in (model_json.get("spans") or []):
+                if not isinstance(s, dict):
+                    continue
+                try:
+                    a = float(s.get("start", candidate_start))
+                    b = float(s.get("end", candidate_end))
+                except (TypeError, ValueError):
+                    continue
+                a = max(float(candidate_start), min(a, float(candidate_end)))
+                b = min(float(candidate_end), max(b, float(candidate_start)))
+                if b - a < 0.1:
+                    continue  # drop spans that can't be valid
+                s["start"] = round(a, 3)
+                s["end"] = round(b, 3)
+                clamped_spans.append(s)
+            if clamped_spans:
+                model_json["spans"] = clamped_spans
             candidate, options, t_ok, conflicts = translator.translate(
                 model_json, candidate_start, info["duration"], store, logger
             )
@@ -446,6 +564,15 @@ def run_autonomous_validation(
             "model_evidence": (model_json or {}).get("model_evidence", {}),
             "moments_guidance": bool(moment_guidance),
             "edits_guidance": bool(edit_guidance),
+            "reference_moments": len(ref_moments),
+            "reference_edits": len(ref_edits),
+            "reference_mechanisms": ["e1_cut_on_absurdity", "e2_chaos_cutting",
+                                     "e3_frame_establish_before_setup",
+                                     "e4_dialogue_led_pacing",
+                                     "e5_reaction_window",
+                                     "e6_cut_density_escalation",
+                                     "e7_silence_buffer_after_violation",
+                                     "e8_emotional_release_into_absurdity"],
             "subtitles_disabled": True,
             "has_provenance": True,
         }
@@ -474,7 +601,7 @@ def run_autonomous_validation(
         )
         report_written = True
 
-        logger.log("m2.4_complete", actor="engineering",
+        logger.log("m3.3_complete", actor="engineering",
                    ok=report["ok"], reason=report.get("reason"),
                    video_path=report.get("video_path"))
 
@@ -508,7 +635,7 @@ def run_autonomous_validation(
             pass
         safety_ctrl.stop()
         store.close()
-        logger.log("m2.4_final", actor="engineering",
+        logger.log("m3.3_final", actor="engineering",
                    ok=report.get("ok"), reason=report.get("reason"))
 
     return report
@@ -529,33 +656,33 @@ class _nullcontext:
 # ---------------------------------------------------------------------------
 
 def _compare_against_baseline(rendered, model_json, model_spans, info, control) -> dict:
-    """Compare M2.4 result against Attempt 6 baseline (output 16.383s)."""
+    """Compare M3.3 result against Attempt 6 baseline (output 16.383s)."""
     if control is not None:
         control.status("Building Attempt 6 baseline comparison")
 
-    m24_duration = 0.0
+    m33_duration = 0.0
     if rendered:
         try:
             from signal_studio.media import probe
-            m24_duration = probe(str(rendered))["duration"]
+            m33_duration = probe(str(rendered))["duration"]
         except Exception:
             pass
     elif model_spans:
-        m24_duration = model_spans[-1].get("end", 0.0) - model_spans[0].get("start", 0.0)
+        m33_duration = model_spans[-1].get("end", 0.0) - model_spans[0].get("start", 0.0)
 
-    m24_edit_types = set()
+    m33_edit_types = set()
     if model_json:
         for e in (model_json.get("effects") or []):
-            m24_edit_types.add(str(e).lower())
+            m33_edit_types.add(str(e).lower())
     for s in model_spans:
         if s.get("replay"):
-            m24_edit_types.add("replay")
+            m33_edit_types.add("replay")
         fz = s.get("freeze", 0) or 0
         if fz > 0:
-            m24_edit_types.add("freeze_frame")
+            m33_edit_types.add("freeze_frame")
         z = s.get("zoom", 1) or 1
         if z > 1.0:
-            m24_edit_types.add("zoom")
+            m33_edit_types.add("zoom")
 
     return {
         "baseline_available": True,
@@ -569,19 +696,19 @@ def _compare_against_baseline(rendered, model_json, model_spans, info, control) 
             "edit_types": ["cut"],  # Attempt 6 used straight cuts only
             "has_provenance": False,
         },
-        "m2.4": {
-            "output_seconds": round(m24_duration, 3),
+        "m3.3": {
+            "output_seconds": round(m33_duration, 3),
             "wall_seconds": None,  # not measured in this module run
             "source_seconds": info.get("duration"),
-            "edit_types": sorted(m24_edit_types) if m24_edit_types else ["cut"],
+            "edit_types": sorted(m33_edit_types) if m33_edit_types else ["cut"],
             "has_provenance": True,
             "model_spans": len(model_spans),
             "subtitles_disabled": True,
         },
         "comparison": {
-            "duration_delta_seconds": round(m24_duration - ATTEMPT_6_OUTPUT_SECONDS, 3),
-            "m2.4_shorter_than_attempt_6": m24_duration < ATTEMPT_6_OUTPUT_SECONDS if m24_duration > 0 else None,
-            "provenance_improvement": True,  # M2.4 tags every decision with source
-            "subtitle_disabled_improvement": True,  # M2.4 disables subtitles for validation
+            "duration_delta_seconds": round(m33_duration - ATTEMPT_6_OUTPUT_SECONDS, 3),
+            "m3.3_shorter_than_attempt_6": m33_duration < ATTEMPT_6_OUTPUT_SECONDS if m33_duration > 0 else None,
+            "provenance_improvement": True,  # M3.3 tags every decision with source
+            "subtitle_disabled_improvement": True,  # M3.3 disables subtitles for validation
         },
     }

@@ -1,7 +1,8 @@
-"""Focused offline tests for corrected M2.4 practical video validation.
+"""Focused offline tests for corrected M3.3 practical video validation.
 
 Validates:
-- M2.2/M2.3 guidance building (assists model, does not decide)
+- M2.2/M2.3/M3.2 guidance building (assists model, does not decide)
+- Reference mechanisms integration (E1-E8 engineered rules)
 - Cached evidence loading from persistent perception cache
 - Evidence text and segment building
 - Attempt 6 baseline comparison (output = 16.383s)
@@ -14,6 +15,7 @@ from pathlib import Path
 
 from research.phase4_benchmark import practical_validation
 from research.phase4_benchmark import creative_profile as creative_profile_mod
+from research.phase4_benchmark import reference_mechanisms as ref_mech
 from research.phase4_benchmark.store import Store
 from research.phase4_benchmark.tests.fakes import FakeModel
 
@@ -42,11 +44,13 @@ def test_build_moment_guidance_uses_m22_module():
     assert "flexible guidance, not rigid rules" in text
 
 
-def test_build_edit_guidance_uses_m23_module():
+def test_build_edit_guidance_uses_reference_mechanisms():
     profile = _profile()
-    text = practical_validation._build_edit_guidance(profile, "comedy")
-    assert "Editing decisions" in text or "editing" in text.lower()
-    assert "flexible guidance, not rigid rules" in text
+    text = ref_mech.build_reference_guidance(profile, "comedy")
+    assert "flexible, not rigid" in text
+    assert "E1 cut-on-absurdity" in text
+    assert "E8 emotional-release-into-absurdity" in text
+    assert "accept or veto" in text
 
 
 def test_load_cached_evidence_returns_rows():
@@ -68,7 +72,7 @@ def test_build_evidence_text_from_store():
     source = _source()
     store.add_evidence(source, 10.0, "transcript", "observation", "Hello world", 0.9, "m", None, "perception")
     store.add_evidence(source, 20.0, "visual", "observation", "Action peak", 0.8, "m", None, "perception")
-    text = practical_validation._build_evidence_text(store, source)
+    text = practical_validation._build_evidence_text(store, source, 0.0, 60.0)
     assert "Hello world" in text
     assert "Action peak" in text
     assert "transcript/observation" in text
@@ -89,6 +93,25 @@ def test_build_segments_for_render_non_overlapping():
     store.close()
 
 
+def test_build_evidence_dict_from_store():
+    """evidence_dict should have segments, audio_rms, cuts, features, visual_events."""
+    profile = _profile()
+    store = Store(Path(tempfile.mkdtemp()) / "s.sqlite")
+    source = _source()
+    store.add_evidence(source, 10.0, "transcript", "observation", "Hello world", 0.9, "m", None, "perception")
+    store.add_evidence(source, 20.0, "visual", "observation", "Action peak", 0.8, "m", None, "perception")
+    info = {"duration": 60.0, "width": 1920, "height": 1080, "fps": 30}
+    ev = practical_validation._build_evidence_dict(store, source, info)
+    assert "segments" in ev
+    assert "audio_rms" in ev
+    assert "cuts" in ev
+    assert "features" in ev
+    assert "visual_events" in ev
+    assert len(ev["segments"]) == 1
+    assert ev["segments"][0]["text"] == "Hello world"
+    store.close()
+
+
 def test_compare_against_baseline_uses_16_383s():
     comparison = practical_validation._compare_against_baseline(
         rendered=None, model_json=None, model_spans=[],
@@ -97,8 +120,8 @@ def test_compare_against_baseline_uses_16_383s():
     assert comparison["baseline_available"] is True
     assert comparison["baseline_job_id"] == 4
     assert comparison["attempt_6"]["output_seconds"] == 16.383
-    assert comparison["m2.4"]["subtitles_disabled"] is True
-    assert comparison["m2.4"]["has_provenance"] is True
+    assert comparison["m3.3"]["subtitles_disabled"] is True
+    assert comparison["m3.3"]["has_provenance"] is True
 
 
 def test_compare_baseline_duration_delta():
@@ -106,7 +129,7 @@ def test_compare_baseline_duration_delta():
         rendered=None, model_json=None, model_spans=[],
         info={"duration": 522.9}, control=None,
     )
-    # With no rendered video, m2.4 duration is 0
+    # With no rendered video, m3.3 duration is 0
     delta = comparison["comparison"]["duration_delta_seconds"]
     assert delta == -16.383  # 0 - 16.383
 
@@ -166,6 +189,8 @@ def test_full_pipeline_with_fake_model():
     # Verify provenance
     assert result["provenance"]["subtitles_disabled"] is True
     assert result["provenance"]["has_provenance"] is True
+    assert "reference_moments" in result["provenance"]
+    assert "reference_edits" in result["provenance"]
     # Verify baseline comparison uses 16.383s
     assert result["comparison"]["attempt_6"]["output_seconds"] == 16.383
     # Verify model was called once (no silent retries)
