@@ -113,7 +113,7 @@ class Sync:
                        '[System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100 }; '
                        'if (!$script:shown) { exit 2 } } finally { $n.Dispose() }')
             try:
-                result = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', command],
+                result = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-NoLogo', '-WindowStyle', 'Hidden', '-Command', command],
                                         env=env, timeout=15, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 confirmed = result.returncode == 0
             except (OSError, subprocess.TimeoutExpired):
