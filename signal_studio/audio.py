@@ -19,5 +19,7 @@ def span_filters(start,end,speed,index,count,freeze=0):
     seconds=(end-start)/speed
     if index>0:filters.append('afade=t=in:d=0.002')
     if index<count-1:filters.append(f'afade=t=out:st={max(0,seconds-0.002)}:d=0.002')
-    if freeze:filters.extend([f'apad=pad_dur={freeze}',f'atrim=duration={seconds+freeze}'])
+    # Freeze is handled by render.py via output_duration (set in align_frames),
+    # which already includes freeze duration. Do not apply freeze here to avoid
+    // double-padding audio.
     return ','.join(filters)

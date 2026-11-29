@@ -53,7 +53,7 @@ def validate(plan, candidate, options):
             previous_end = b
         duration += (b-a)/speed
         freeze=number(span.get('freeze',0),0,2,'freeze duration')
-        if freeze and not features['freeze_frame']:raise PlanError('Freeze frames are disabled')
+        if freeze:raise PlanError('Freeze frames are disabled by creative policy')
         duration+=freeze
         if 'output_duration' in span:
             aligned=number(span['output_duration'],(b-a)/speed+freeze-.001,(b-a)/speed+freeze+.1,'aligned duration')

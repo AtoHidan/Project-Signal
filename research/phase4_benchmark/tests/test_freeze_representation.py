@@ -1,8 +1,9 @@
-"""Correction 1: explicit freeze-frame representation (contract + translator).
+"""Correction 1: freeze-frame prohibition (contract + translator).
 
-A freeze is a held-frame EFFECT on a span with a VALID source range. The
-translator preserves legitimate freeze intent but never expands a source span or
-invents an effect duration, and production validate is not weakened.
+Freeze frames are prohibited by director creative policy. A span with freeze >
+0 is rejected by validate, regardless of source range validity. The translator
+does not preserve freeze intent; freeze frames are never used in autonomous or
+development-agent edits. Production validate enforces this unconditionally.
 """
 from research.phase4_benchmark import translator, orchestrator
 from research.phase4_benchmark.store import Store
@@ -21,15 +22,16 @@ def test_contract_documents_freeze_representation():
     assert "NEVER set start==end" in c
 
 
-def test_valid_freeze_preserved_verbatim(tmp_path):
+def test_valid_freeze_rejected_verbatim(tmp_path):
+    """Freeze frames are prohibited by director creative policy. A span with
+    freeze > 0 is rejected by validate, even with a valid source range. The
+    model's freeze intent is NOT preserved; freeze frames are never used."""
     store = Store(tmp_path / "s.sqlite")
     m = _model([{"start": 10, "end": 10.1, "speed": 0.8, "replay": False,
                  "freeze": 1, "zoom": 1.1, "reason": "hold on impact"}])
     cand, opts, ok, conf = translator.translate(m, 0.0, 522.0, store)
-    assert ok is True and conf == []
-    span = cand["plan"]["spans"][0]
-    assert span["freeze"] == 1
-    assert (span["start"], span["end"]) == (10, 10.1)  # source range unchanged
+    assert ok is False, "Freeze frames must be rejected by creative policy"
+    assert conf, "Conflict must be logged for rejected freeze span"
     store.close()
 
 
