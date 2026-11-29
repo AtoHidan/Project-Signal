@@ -13,9 +13,58 @@ inference, no production modifications, no Attempt 7.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import re as _re
 from typing import Any
+
+
+def _model_input_trace(evidence: dict, moments: list[dict], editing_mode: str,
+                       profile: dict) -> str:
+    """Build a JSON-serializable model input trace for audit.
+
+    Captures the exact evidence summary, candidate list, and guidance that
+    would be supplied to the model (GPT-OSS) — without making the model call.
+    """
+    trace = {
+        "editing_mode": editing_mode,
+        "profile": profile or {},
+        "evidence_summary": {
+            "duration": evidence.get("duration", 0.0),
+            "visual_frame_count": len([e for e in evidence.get("evidence_rows", [])
+                                       if e.get("modality") == "visual" and
+                                       e.get("kind") in ("frame", "observation", "inference", "uncertainty")]),
+            "audio_rms_count": len([e for e in evidence.get("evidence_rows", [])
+                                    if e.get("modality") == "audio" and e.get("kind") == "rms"]),
+            "cut_count": len([e for e in evidence.get("evidence_rows", [])
+                              if e.get("modality") == "visual" and e.get("kind") == "cut"]),
+            "evidence_row_count": len(evidence.get("evidence_rows", [])),
+        },
+        "candidate_count": len(moments),
+        "candidates": [
+            {
+                "start": m.get("start"),
+                "end": m.get("end"),
+                "score": m.get("score"),
+                "base_score": m.get("base_score"),
+                "technique": m.get("technique"),
+                "evidence_ids": m.get("evidence_ids", []),
+            }
+            for m in moments
+        ],
+    }
+    return json.dumps(trace, ensure_ascii=False)
+
+
+def _persist_candidates(store, run_id: str, moments: list[dict],
+                        edits: list[dict]) -> None:
+    """Persist candidate moments and edits to the store for audit (Phase D)."""
+    for m in moments:
+        trace = m.get("model_input_trace", "")
+        store.add_candidate_moment(run_id, {**m, "model_input_trace": trace})
+    for e in edits:
+        store.add_candidate_edit(run_id, e)
 
 DT = 0.1  # analysis grid step (s), matches ebur128's 10 Hz momentary output
 
@@ -634,6 +683,10 @@ def select_moments(evidence, editing_mode, profile, max_moments=8, model_selecte
             "event_evidence": ev,
         })
 
+    # Build model input trace for audit (Phase D)
+    for m in moments:
+        m["model_input_trace"] = _model_input_trace(evidence, moments, editing_mode, profile)
+
     return moments
 
 
@@ -676,6 +729,11 @@ def select_edits(moments, evidence, editing_mode, profile, candidate_start, cand
             "context_refs": [],
             "score": min(1.0, m.get("score", 0.5) + min(boost / 100.0, 0.3)),
         })
+
+    # Build model input trace for audit (Phase D)
+    for e in edits:
+        e["model_input_trace"] = _model_input_trace(evidence, edits, editing_mode, profile)
+
     return edits
 
 

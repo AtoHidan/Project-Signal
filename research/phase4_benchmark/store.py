@@ -65,6 +65,48 @@ CREATE TABLE IF NOT EXISTS investigations (
     created_utc TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS store_meta (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS candidate_moments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id TEXT NOT NULL,
+    start REAL NOT NULL,
+    end REAL NOT NULL,
+    peak REAL,
+    base_score REAL,
+    score REAL,
+    evidence_ids TEXT,
+    event_evidence TEXT,
+    reason TEXT,
+    source TEXT,
+    technique TEXT,
+    context_refs TEXT,
+    model_input_trace TEXT,
+    created_utc TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS candidate_edits (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id TEXT NOT NULL,
+    moment_id INTEGER,
+    start REAL NOT NULL,
+    end REAL NOT NULL,
+    score REAL,
+    technique TEXT,
+    reason TEXT,
+    created_utc TEXT NOT NULL,
+    FOREIGN KEY(moment_id) REFERENCES candidate_moments(id)
+);
+CREATE TABLE IF NOT EXISTS evidence_validation (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id TEXT NOT NULL,
+    source_identity TEXT NOT NULL,
+    valid INTEGER NOT NULL,
+    coverage_ratio REAL,
+    audio_rms_count INTEGER,
+    cut_count INTEGER,
+    visual_frame_count INTEGER,
+    gap_max REAL,
+    reason TEXT,
+    created_utc TEXT NOT NULL
+);
 """
 
 
@@ -113,9 +155,12 @@ class Store:
         self.conn.commit()
         return cur.lastrowid
 
-    def query(self, text=None, modality=None, kind=None, t_min=None, t_max=None, limit=500):
+    def query(self, text=None, modality=None, kind=None, t_min=None, t_max=None,
+              source_identity=None, limit=500):
         q = "SELECT * FROM evidence WHERE 1=1"
         p = []
+        if source_identity is not None:
+            q += " AND source_identity=?"; p.append(source_identity)
         if text:
             q += " AND (text LIKE ? OR modality LIKE ?)"; p += [f"%{text}%", f"%{text}%"]
         if modality:
@@ -180,3 +225,79 @@ class Store:
 
     def go_finer(self):
         return [dict(r) for r in self.conn.execute("SELECT * FROM go_finer ORDER BY id").fetchall()]
+
+    # ---- cache invalidation (Phase A) ----
+    def is_cache_valid(self, source_identity, pipeline_version, extraction_config_hash):
+        """Return True if cached evidence is valid for this pipeline version and config hash.
+
+        Legacy defective caches (batch-midpoint sampling, no audio_rms, no cuts) are
+        permanently excluded regardless of version match.
+        """
+        # Legacy defective caches are permanently excluded
+        if self.get_meta(f"legacy_defective:{source_identity}") == "1":
+            return False
+
+        cache_key = f"cache_valid:{source_identity}:{pipeline_version}:{extraction_config_hash}"
+        cached = self.get_meta(cache_key)
+        if cached is not None:
+            return cached == "1"
+
+        # No valid cache entry exists yet
+        self.set_meta(cache_key, "0")
+        return False
+
+    def mark_cache_valid(self, source_identity, pipeline_version, extraction_config_hash):
+        """Mark cached evidence as valid for this pipeline version and config hash."""
+        cache_key = f"cache_valid:{source_identity}:{pipeline_version}:{extraction_config_hash}"
+        self.set_meta(cache_key, "1")
+
+    def mark_legacy_defective(self, source_identity):
+        """Permanently exclude a legacy defective cache from future benchmarks."""
+        self.set_meta(f"legacy_defective:{source_identity}", "1")
+
+    # ---- candidate persistence (Phase D) ----
+    def add_candidate_moment(self, run_id, moment):
+        """Persist a Cutpoint candidate moment with full trace for audit."""
+        cur = self.conn.execute(
+            "INSERT INTO candidate_moments(run_id,start,end,peak,base_score,score,"
+            "evidence_ids,event_evidence,reason,source,technique,context_refs,model_input_trace,created_utc)"
+            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (run_id, moment["start"], moment["end"], moment.get("peak"),
+             moment.get("base_score"), moment.get("score"),
+             json.dumps(moment.get("evidence_ids", [])),
+             json.dumps(moment.get("event_evidence", {})),
+             moment.get("reason", ""), moment.get("source", ""),
+             moment.get("technique", ""),
+             json.dumps(moment.get("context_refs", [])),
+             moment.get("model_input_trace", ""), _now()))
+        self.conn.commit()
+        return cur.lastrowid
+
+    def add_candidate_edit(self, run_id, edit, moment_id=None):
+        """Persist a Cutpoint candidate edit with full trace for audit."""
+        cur = self.conn.execute(
+            "INSERT INTO candidate_edits(run_id,moment_id,start,end,score,technique,reason,created_utc)"
+            " VALUES(?,?,?,?,?,?,?,?)",
+            (run_id, moment_id, edit["start"], edit["end"], edit.get("score"),
+             edit.get("technique", ""), edit.get("reason", ""), _now()))
+        self.conn.commit()
+        return cur.lastrowid
+
+    # ---- evidence validation (Phase C) ----
+    def add_evidence_validation(self, run_id, source_identity, valid, coverage_ratio,
+                                audio_rms_count, cut_count, visual_frame_count, gap_max, reason):
+        """Persist evidence quality validation result before candidate selection."""
+        cur = self.conn.execute(
+            "INSERT INTO evidence_validation(run_id,source_identity,valid,coverage_ratio,"
+            "audio_rms_count,cut_count,visual_frame_count,gap_max,reason,created_utc)"
+            " VALUES(?,?,?,?,?,?,?,?,?,?)",
+            (run_id, source_identity, 1 if valid else 0, coverage_ratio,
+             audio_rms_count, cut_count, visual_frame_count, gap_max, reason, _now()))
+        self.conn.commit()
+        return cur.lastrowid
+
+    def get_latest_validation(self, source_identity):
+        """Return the most recent evidence validation result for a source."""
+        return self.conn.execute(
+            "SELECT * FROM evidence_validation WHERE source_identity=? ORDER BY id DESC LIMIT 1",
+            (source_identity,)).fetchone()

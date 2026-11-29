@@ -1,0 +1,435 @@
+# Vidify (Apache-2.0) — adapted from shepnerd/vidify
+# Original: agent/core/segment.py, agent/extensions/skills/frame_sampler.py,
+#           agent/extensions/skills/audio_extract.py, agent/core/parallel.py,
+#           agent/core/skill_guard.py, agent/core/retry.py
+# Copyright [year] Vidify Authors
+# Licensed under Apache License 2.0
+"""
+Evidence extraction for SIGNAL's Vidify-based pipeline upgrade.
+
+Reuses Vidify's proven upstream implementations with minimal adaptation:
+- DurationSegmentor / SceneSegmentor (FFmpeg-based temporal segmentation + scene detection)
+- Frame sampling (fps strategy at actual source timestamps)
+- Audio extraction (ffmpeg → WAV 16kHz mono)
+
+All evidence is emitted with ACTUAL source timestamps — never batch midpoint substitution.
+Adapted from Vidify (Apache-2.0, shepnerd/vidify). Cutpoint algorithms remain unchanged
+(MIT, FerventOrange/cutpoint commit 32b96d85).
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import subprocess
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+
+@dataclass
+class VideoAsset:
+    """Lightweight handle to a source video file."""
+    local_path: str
+    duration_sec: float
+
+
+def probe(video_path: str) -> dict:
+    """Probe video metadata using ffprobe (SIGNAL's existing ffmpeg dependency).
+
+    Returns empty dict if ffprobe is unavailable or the file cannot be probed.
+    """
+    try:
+        cmd = [
+            "ffprobe", "-v", "error", "-print_format", "json",
+            "-show_format", "-show_streams", video_path,
+        ]
+        result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                text=True, check=True, timeout=30)
+        return json.loads(result.stdout)
+    except (subprocess.CalledProcessError, FileNotFoundError, OSError, json.JSONDecodeError,
+            subprocess.TimeoutExpired):
+        return {}
+
+
+def get_duration(video_path: str) -> float:
+    """Return video duration in seconds from ffprobe.
+
+    Returns 0.0 if ffprobe is unavailable or duration cannot be determined.
+    """
+    info = probe(video_path)
+    if not info:
+        return 0.0
+    for stream in info.get("streams", []):
+        if stream.get("codec_type") == "video":
+            dur = stream.get("duration")
+            if dur:
+                return float(dur)
+    # Fallback to format duration
+    fmt = info.get("format", {})
+    dur = fmt.get("duration")
+    if dur:
+        return float(dur)
+    return 0.0
+
+
+# ---------------------------------------------------------------------------
+# Vidify-reused: DurationSegmentor / SceneSegmentor (agent/core/segment.py)
+# ---------------------------------------------------------------------------
+
+class BaseSegmentor:
+    """Abstract base for temporal segmentors (Vidify pattern)."""
+
+    def segment(self, video: VideoAsset) -> list[dict]:
+        raise NotImplementedError
+
+
+class DurationSegmentor(BaseSegmentor):
+    """Fixed-duration temporal segmentation (Vidify DurationSegmentor).
+
+    Splits a video into contiguous segments of a target duration using FFmpeg
+    -ss/-to. The final segment may be shorter.
+    """
+
+    def __init__(self, target_duration_s: float = 300.0, min_duration_s: float = 30.0):
+        self.target_duration_s = target_duration_s
+        self.min_duration_s = min_duration_s
+
+    def segment(self, video: VideoAsset) -> list[dict]:
+        duration = video.duration_sec
+        segments = []
+        start = 0.0
+        while start < duration:
+            end = min(duration, start + self.target_duration_s)
+            segments.append({
+                "start": round(start, 3),
+                "end": round(end, 3),
+                "duration": round(end - start, 3),
+            })
+            start = end
+        # Merge tiny tail into previous segment
+        if len(segments) > 1 and segments[-1]["duration"] < self.min_duration_s:
+            tail = segments.pop()
+            segments[-1]["end"] = tail["end"]
+            segments[-1]["duration"] = round(segments[-1]["end"] - segments[-1]["start"], 3)
+        return segments
+
+
+class SceneSegmentor(BaseSegmentor):
+    """Scene-change-based temporal segmentation (Vidify SceneSegmentor).
+
+    Uses FFmpeg scene detection (`select='gt(scene,threshold)'`) to find cut
+    points, then splits at scene boundaries capped at max duration.
+    """
+
+    def __init__(self, scene_threshold: float = 0.25, max_duration_s: float = 180.0,
+                 min_duration_s: float = 30.0):
+        self.scene_threshold = scene_threshold
+        self.max_duration_s = max_duration_s
+        self.min_duration_s = min_duration_s
+
+    def segment(self, video: VideoAsset) -> list[dict]:
+        cuts = self._detect_scene_cuts(video.local_path)
+        duration = video.duration_sec
+        boundaries = [0.0] + sorted(c for c in cuts if 0 < c < duration) + [duration]
+        segments = []
+        for i in range(len(boundaries) - 1):
+            start = boundaries[i]
+            end = boundaries[i + 1]
+            # Cap segment length at max_duration_s by sub-splitting
+            cursor = start
+            while cursor < end:
+                seg_end = min(end, cursor + self.max_duration_s)
+                segments.append({
+                    "start": round(cursor, 3),
+                    "end": round(seg_end, 3),
+                    "duration": round(seg_end - cursor, 3),
+                })
+                cursor = seg_end
+        # Merge tiny tail
+        if len(segments) > 1 and segments[-1]["duration"] < self.min_duration_s:
+            tail = segments.pop()
+            segments[-1]["end"] = tail["end"]
+            segments[-1]["duration"] = round(segments[-1]["end"] - segments[-1]["start"], 3)
+        return segments
+
+    def _detect_scene_cuts(self, video_path: str) -> list[float]:
+        """Detect scene cut timestamps using FFmpeg scene filter."""
+        cmd = [
+            "ffmpeg", "-v", "error", "-i", video_path,
+            "-filter:v", f"select='gt(scene,{self.scene_threshold})',showinfo",
+            "-f", "null", "-",
+        ]
+        result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                text=True, check=False)
+        cuts = []
+        for line in result.stderr.splitlines():
+            if "showinfo" in line and "pts_time" in line:
+                for part in line.split():
+                    if part.startswith("pts_time="):
+                        try:
+                            cuts.append(float(part.split("=")[1]))
+                        except ValueError:
+                            pass
+        return sorted(cuts)
+
+
+# ---------------------------------------------------------------------------
+# Vidify-reused: Frame sampling (agent/extensions/skills/frame_sampler.py)
+# ---------------------------------------------------------------------------
+
+@dataclass
+class SampledFrame:
+    """A sampled frame with its ACTUAL source timestamp."""
+    timestamp_s: float
+    frame_path: str
+    index: int
+
+
+def sample_frames(video_path: str, output_dir: str, fps: float = 1.0,
+                  scale: str = "256:144") -> list[SampledFrame]:
+    """Sample frames at actual source timestamps (Vidify frame_sampler pattern).
+
+    Uses FFmpeg to extract one frame per `fps` interval at ACTUAL source
+    timestamps — never batch midpoints. Each frame is scaled to `scale`.
+
+    Returns list of SampledFrame with real timestamp_s values.
+    Returns empty list if ffmpeg is unavailable.
+    """
+    os.makedirs(output_dir, exist_ok=True)
+    pattern = os.path.join(output_dir, "frame_%04d.jpg")
+    cmd = [
+        "ffmpeg", "-v", "error", "-i", video_path,
+        "-vf", f"fps={fps},scale={scale}",
+        "-q:v", "2",
+        pattern,
+    ]
+    try:
+        result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                text=True, check=True, timeout=60)
+    except (subprocess.CalledProcessError, FileNotFoundError, OSError,
+            subprocess.TimeoutExpired):
+        return []
+
+    frames = []
+    out_dir = Path(output_dir)
+    for idx, fpath in enumerate(sorted(out_dir.glob("frame_*.jpg"))):
+        # Derive actual timestamp from frame index and fps
+        timestamp_s = round(idx / fps, 3)
+        frames.append(SampledFrame(
+            timestamp_s=timestamp_s,
+            frame_path=str(fpath),
+            index=idx,
+        ))
+    return frames
+
+
+# ---------------------------------------------------------------------------
+# Vidify-reused: Audio extraction (agent/extensions/skills/audio_extract.py)
+# ---------------------------------------------------------------------------
+
+def extract_audio(video_path: str, output_path: str,
+                  sample_rate: int = 16000, channels: int = 1) -> str:
+    """Extract audio from video as WAV (Vidify audio_extract pattern).
+
+    Uses ffmpeg to extract mono 16kHz PCM audio. Emits actual timestamps
+    via the audio_rms computation performed downstream by the caller.
+
+    Raises RuntimeError if ffmpeg fails — caller should handle gracefully.
+    """
+    os.makedirs(os.path.dirname(output_path), exist_ok=True)
+    if os.path.exists(output_path):
+        os.remove(output_path)
+    cmd = [
+        "ffmpeg", "-y", "-i", video_path,
+        "-vn", "-ac", str(channels), "-ar", str(sample_rate),
+        "-c:a", "pcm_s16le", output_path,
+    ]
+    try:
+        result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                text=True, check=True, timeout=120)
+    except (subprocess.CalledProcessError, FileNotFoundError, OSError,
+            subprocess.TimeoutExpired) as exc:
+        raise RuntimeError(f"ffmpeg audio extraction failed: {exc}") from exc
+    return output_path
+
+
+# ---------------------------------------------------------------------------
+# Evidence assembly (SIGNAL-side adapter)
+# ---------------------------------------------------------------------------
+
+def compute_audio_rms(wav_path: str, sample_rate: int = 16000,
+                      window_s: float = 0.2) -> list[dict]:
+    """Compute RMS values from extracted WAV at actual timestamps.
+
+    Returns list of {time, rms} dicts with ACTUAL source timestamps.
+    """
+    import wave
+    import struct
+    import math
+
+    rms_events = []
+    with wave.open(wav_path, "rb") as w:
+        n_channels = w.getnchannels()
+        samp_width = w.getsampwidth()
+        frame_rate = w.getframerate()
+        n_frames = w.getnframes()
+
+    samples_per_window = int(frame_rate * window_s)
+    hop = samples_per_window
+    with wave.open(wav_path, "rb") as w:
+        offset = 0
+        while offset + samples_per_window <= n_frames:
+            frames = w.readframes(samples_per_window)
+            # Interpret as 16-bit PCM (mono or stereo → mono downmix)
+            sample_count = len(frames) // (samp_width * n_channels)
+            values = struct.unpack(f"<{sample_count * n_channels}h", frames)
+            # Downmix to mono
+            mono = [values[i::n_channels] for i in range(n_channels)]
+            mono_avg = [sum(ch) / len(ch) for ch in zip(*mono)] if mono else []
+            rms = math.sqrt(sum(v * v for v in mono_avg) / len(mono_avg)) if mono_avg else 0.0
+            # Normalize to 0-1 (16-bit max = 32768)
+            rms_norm = min(1.0, rms / 32768.0)
+            time_s = round(offset / frame_rate, 3)
+            rms_events.append({
+                "time": time_s,
+                "rms": rms_norm,
+            })
+            offset += hop
+    return rms_events
+
+
+def build_evidence_from_segments(segments: list[dict], source_identity: str,
+                                 provenance: str = "vidify_frame_sampler") -> list[dict]:
+    """Convert sampled segments into SIGNAL evidence dicts with ACTUAL timestamps.
+
+    Each segment emits a visual event row. Audio RMS and cuts are added by
+    callers. All timestamps are ACTUAL source timestamps.
+    """
+    evidence = []
+    for seg in segments:
+        evidence.append({
+            "source_identity": source_identity,
+            "timestamp_s": seg["start"],
+            "modality": "visual",
+            "kind": "frame",
+            "text": "",
+            "confidence": None,
+            "model": None,
+            "extraction_config": {
+                "fps": 1.0,
+                "scale": "256:144",
+                "source_frame": True,
+                "actual_timestamp": True,
+            },
+            "provenance": provenance,
+        })
+    return evidence
+
+
+def extract_all_evidence(video_path: str, source_identity: str,
+                         fps: float = 1.0, scale: str = "256:144",
+                         scene_threshold: float = 0.25,
+                         sample_rate: int = 16000, channels: int = 1,
+                         workdir: str | None = None) -> dict:
+    """Run the full Vidify-reused evidence extraction pipeline.
+
+    Returns:
+        dict with keys: duration, segments, frames, audio_rms, cuts, evidence_rows
+
+    All timestamps are ACTUAL source timestamps from ffmpeg/ffprobe — never
+    batch midpoints. Returns empty results if ffprobe/ffmpeg is unavailable.
+    """
+    if workdir is None:
+        workdir = tempfile.mkdtemp(prefix="vidify_evidence_")
+
+    # Probe duration — return empty if ffprobe unavailable
+    duration = get_duration(video_path)
+    if duration <= 0:
+        return {
+            "duration": 0.0,
+            "segments": [],
+            "frames": [],
+            "audio_rms": [],
+            "cuts": [],
+            "evidence_rows": [],
+            "workdir": workdir,
+        }
+
+    # Scene segmentation (Vidify SceneSegmentor)
+    video = VideoAsset(local_path=video_path, duration_sec=duration)
+    scene_seg = SceneSegmentor(scene_threshold=scene_threshold)
+    segments = scene_seg.segment(video)
+
+    # Frame sampling at actual timestamps (Vidify frame_sampler)
+    frame_dir = os.path.join(workdir, "frames")
+    frames = sample_frames(video_path, frame_dir, fps=fps, scale=scale)
+
+    # Audio extraction (Vidify audio_extract)
+    audio_path = os.path.join(workdir, "audio.wav")
+    extract_audio(video_path, audio_path, sample_rate=sample_rate, channels=channels)
+
+    # Compute audio RMS at actual timestamps
+    audio_rms = compute_audio_rms(audio_path, sample_rate=sample_rate)
+
+    # Build cuts from scene segment boundaries
+    cuts = []
+    for seg in segments:
+        cuts.append({
+            "start": seg["start"],
+            "end": seg["end"],
+        })
+
+    # Build evidence rows
+    evidence_rows = build_evidence_from_segments(
+        [{"start": f.timestamp_s, "end": f.timestamp_s + 1.0} for f in frames],
+        source_identity, provenance="vidify_frame_sampler"
+    )
+
+    # Add audio RMS evidence rows
+    for a in audio_rms:
+        evidence_rows.append({
+            "source_identity": source_identity,
+            "timestamp_s": a["time"],
+            "modality": "audio",
+            "kind": "rms",
+            "text": "",
+            "confidence": a["rms"],
+            "model": None,
+            "extraction_config": {
+                "sample_rate": sample_rate,
+                "channels": channels,
+                "window_s": 0.2,
+                "actual_timestamp": True,
+            },
+            "provenance": "vidify_audio_extract",
+        })
+
+    # Add cut evidence rows
+    for c in cuts:
+        evidence_rows.append({
+            "source_identity": source_identity,
+            "timestamp_s": c["start"],
+            "modality": "visual",
+            "kind": "cut",
+            "text": "",
+            "confidence": 0.7,
+            "model": None,
+            "extraction_config": {
+                "scene_threshold": scene_threshold,
+                "actual_timestamp": True,
+            },
+            "provenance": "vidify_scene_segmentor",
+        })
+
+    return {
+        "duration": duration,
+        "segments": segments,
+        "frames": frames,
+        "audio_rms": audio_rms,
+        "cuts": cuts,
+        "evidence_rows": evidence_rows,
+        "workdir": workdir,
+    }

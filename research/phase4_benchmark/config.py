@@ -50,6 +50,27 @@ BUDGETS = {
     "short_form_cap_s": 180.0,             # renderer engineering limit (not creative)
 }
 
+# ---- pipeline versioning (Vidify evidence pipeline upgrade) ----
+PIPELINE_VERSION = "vidify-v1"
+CACHE_HASH_PARAMS = {
+    "pipeline_version": PIPELINE_VERSION,
+    "fps": 1.0,
+    "scale": "256:144",
+    "scene_threshold": 0.25,
+    "sample_rate": 16000,
+    "channels": 1,
+    "qwen3vl_perception_config": "from config.PERCEPTION_RUNTIME",
+    "source_identity": str(SOURCE_MEDIA),
+}
+
+# Legacy defective cache exclusion (cutpoint-validation-02 audit)
+LEGACY_DEFECTIVE_CACHE = {
+    "perception_fac20e2f61dd80f1.json": {
+        "reason": "sparse 31.9s batch-midpoint sampling; no audio_rms; no cut events",
+        "defects": ["sparse_evidence", "no_audio_rms", "no_cuts", "batch_midpoint_timestamps"],
+    }
+}
+
 # ---- resource safety (PoC pattern) ----
 SAFETY = dict(_poc["resource_safety"])
 
