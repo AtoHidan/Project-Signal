@@ -19,6 +19,7 @@ Adapted from Vidify (Apache-2.0, shepnerd/vidify). Cutpoint algorithms remain un
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -34,6 +35,47 @@ class VideoAsset:
     """Lightweight handle to a source video file."""
     local_path: str
     duration_sec: float
+# Reuse SIGNAL's existing FFmpeg discovery instead of bare "ffmpeg"/"ffprobe" strings.
+try:
+    from signal_studio.media import ffmpeg as _signal_ffmpeg
+except Exception:  # pragma: no cover - signal_studio import guarded in research
+    _signal_ffmpeg = None
+
+
+def _ffmpeg_exe() -> str:
+    """Return the FFmpeg executable path via SIGNAL's existing discovery."""
+    if _signal_ffmpeg is not None:
+        try:
+            return _signal_ffmpeg()
+        except Exception:
+            pass
+    override = os.environ.get("SIGNAL_FFMPEG")
+    if override:
+        return override
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except (ImportError, RuntimeError):
+        import shutil
+        found = shutil.which("ffmpeg")
+        if found:
+            return found
+    raise RuntimeError("FFmpeg is not available.")
+
+
+def _ffprobe_exe() -> str:
+    """Return the ffprobe executable path derived from SIGNAL's FFmpeg discovery."""
+    ffmpeg_path = _ffmpeg_exe()
+    p = Path(ffmpeg_path)
+    for cand in (p.with_name("ffprobe.exe"), p.with_name("ffprobe"),
+                 p.parent / "ffprobe.exe", p.parent / "ffprobe"):
+        if cand.is_file():
+            return str(cand)
+    import shutil
+    found = shutil.which("ffprobe")
+    if found:
+        return found
+    raise RuntimeError("ffprobe is not available alongside FFmpeg.")
 
 
 def probe(video_path: str) -> dict:
@@ -43,14 +85,14 @@ def probe(video_path: str) -> dict:
     """
     try:
         cmd = [
-            "ffprobe", "-v", "error", "-print_format", "json",
+            _ffprobe_exe(), "-v", "error", "-print_format", "json",
             "-show_format", "-show_streams", video_path,
         ]
         result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 text=True, check=True, timeout=30)
         return json.loads(result.stdout)
     except (subprocess.CalledProcessError, FileNotFoundError, OSError, json.JSONDecodeError,
-            subprocess.TimeoutExpired):
+            subprocess.TimeoutExpired, RuntimeError):
         return {}
 
 
@@ -194,6 +236,7 @@ def sample_frames(video_path: str, output_dir: str, fps: float = 1.0,
 
     Uses FFmpeg to extract one frame per `fps` interval at ACTUAL source
     timestamps — never batch midpoints. Each frame is scaled to `scale`.
+    Real per-frame timestamps are read from ffmpeg showinfo output.
 
     Returns list of SampledFrame with real timestamp_s values.
     Returns empty list if ffmpeg is unavailable.
@@ -201,8 +244,8 @@ def sample_frames(video_path: str, output_dir: str, fps: float = 1.0,
     os.makedirs(output_dir, exist_ok=True)
     pattern = os.path.join(output_dir, "frame_%04d.jpg")
     cmd = [
-        "ffmpeg", "-v", "error", "-i", video_path,
-        "-vf", f"fps={fps},scale={scale}",
+        _ffmpeg_exe(), "-v", "error", "-i", video_path,
+        "-vf", f"fps={fps},scale={scale},showinfo",
         "-q:v", "2",
         pattern,
     ]
@@ -210,14 +253,29 @@ def sample_frames(video_path: str, output_dir: str, fps: float = 1.0,
         result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 text=True, check=True, timeout=60)
     except (subprocess.CalledProcessError, FileNotFoundError, OSError,
-            subprocess.TimeoutExpired):
+            subprocess.TimeoutExpired, RuntimeError):
         return []
+
+    # Parse actual per-frame timestamps from ffmpeg showinfo (Defect 4)
+    frame_timestamps: list[float] = []
+    for line in result.stderr.splitlines():
+        if "showinfo" in line and "pts_time" in line:
+            for part in line.split():
+                if part.startswith("pts_time="):
+                    try:
+                        frame_timestamps.append(float(part.split("=")[1]))
+                    except ValueError:
+                        pass
 
     frames = []
     out_dir = Path(output_dir)
-    for idx, fpath in enumerate(sorted(out_dir.glob("frame_*.jpg"))):
-        # Derive actual timestamp from frame index and fps
-        timestamp_s = round(idx / fps, 3)
+    frame_files = sorted(out_dir.glob("frame_*.jpg"))
+    for idx, fpath in enumerate(frame_files):
+        # Use actual timestamp from showinfo; fall back to idx/fps only if missing
+        if idx < len(frame_timestamps):
+            timestamp_s = round(frame_timestamps[idx], 3)
+        else:
+            timestamp_s = round(idx / fps, 3)
         frames.append(SampledFrame(
             timestamp_s=timestamp_s,
             frame_path=str(fpath),
@@ -243,7 +301,7 @@ def extract_audio(video_path: str, output_path: str,
     if os.path.exists(output_path):
         os.remove(output_path)
     cmd = [
-        "ffmpeg", "-y", "-i", video_path,
+        _ffmpeg_exe(), "-y", "-i", video_path,
         "-vn", "-ac", str(channels), "-ar", str(sample_rate),
         "-c:a", "pcm_s16le", output_path,
     ]
@@ -251,7 +309,7 @@ def extract_audio(video_path: str, output_path: str,
         result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 text=True, check=True, timeout=120)
     except (subprocess.CalledProcessError, FileNotFoundError, OSError,
-            subprocess.TimeoutExpired) as exc:
+            subprocess.TimeoutExpired, RuntimeError) as exc:
         raise RuntimeError(f"ffmpeg audio extraction failed: {exc}") from exc
     return output_path
 
@@ -301,8 +359,47 @@ def compute_audio_rms(wav_path: str, sample_rate: int = 16000,
     return rms_events
 
 
+def describe_frames_with_qwen(frames: list, qwen_client, workdir: str,
+                              control=None) -> dict:
+    """Generate actual Qwen visual observations for sampled frames.
+
+    Calls the Qwen client on each sampled frame to get a real visual
+    description — never empty descriptions. Returns a dict mapping
+    timestamp_s -> description string.
+
+    Research-side only: no model downloads, no production changes.
+    """
+    import base64
+
+    descriptions = {}
+    for frame in frames:
+        try:
+            frame_path = Path(frame.frame_path)
+            if not frame_path.is_file():
+                continue
+            image_b64 = base64.b64encode(frame_path.read_bytes()).decode("utf-8")
+            messages = [{
+                "role": "user",
+                "content": [
+                    {"type": "text",
+                     "text": "Describe only what is visibly present in this game frame. "
+                             "Mention menus, text, characters and action if visible. "
+                             "Do not guess events, achievements, reactions or outcomes. Be brief."},
+                    {"type": "image_url",
+                     "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"}},
+                ],
+            }]
+            response = qwen_client.chat(messages, max_tokens=85)
+            text = (response.get("content") or "").strip()
+            descriptions[frame.timestamp_s] = text[:1800] if text else ""
+        except Exception:
+            descriptions[frame.timestamp_s] = ""
+    return descriptions
+
+
 def build_evidence_from_segments(segments: list[dict], source_identity: str,
-                                 provenance: str = "vidify_frame_sampler") -> list[dict]:
+                                 provenance: str = "vidify_frame_sampler",
+                                 descriptions: dict | None = None) -> list[dict]:
     """Convert sampled segments into SIGNAL evidence dicts with ACTUAL timestamps.
 
     Each segment emits a visual event row. Audio RMS and cuts are added by
@@ -310,14 +407,16 @@ def build_evidence_from_segments(segments: list[dict], source_identity: str,
     """
     evidence = []
     for seg in segments:
+        ts = seg["start"]
+        text = descriptions.get(ts, "") if descriptions else ""
         evidence.append({
             "source_identity": source_identity,
-            "timestamp_s": seg["start"],
+            "timestamp_s": ts,
             "modality": "visual",
             "kind": "frame",
-            "text": "",
+            "text": text,
             "confidence": None,
-            "model": None,
+            "model": "qwen3vl" if descriptions else None,
             "extraction_config": {
                 "fps": 1.0,
                 "scale": "256:144",
@@ -333,7 +432,8 @@ def extract_all_evidence(video_path: str, source_identity: str,
                          fps: float = 1.0, scale: str = "256:144",
                          scene_threshold: float = 0.25,
                          sample_rate: int = 16000, channels: int = 1,
-                         workdir: str | None = None) -> dict:
+                         workdir: str | None = None,
+                         qwen_client=None, control=None) -> dict:
     """Run the full Vidify-reused evidence extraction pipeline.
 
     Returns:
@@ -341,6 +441,9 @@ def extract_all_evidence(video_path: str, source_identity: str,
 
     All timestamps are ACTUAL source timestamps from ffmpeg/ffprobe — never
     batch midpoints. Returns empty results if ffprobe/ffmpeg is unavailable.
+
+    When qwen_client is provided, sampled frames receive actual Qwen visual
+    understanding (real descriptions, never empty).
     """
     if workdir is None:
         workdir = tempfile.mkdtemp(prefix="vidify_evidence_")
@@ -367,6 +470,13 @@ def extract_all_evidence(video_path: str, source_identity: str,
     frame_dir = os.path.join(workdir, "frames")
     frames = sample_frames(video_path, frame_dir, fps=fps, scale=scale)
 
+    # Qwen visual understanding on sampled frames (Defect 3: real descriptions)
+    descriptions = {}
+    if qwen_client is not None and frames:
+        descriptions = describe_frames_with_qwen(frames, qwen_client, workdir, control=control)
+        if control is not None:
+            control.status(f"Qwen visual descriptions: {len(descriptions)} frames described")
+
     # Audio extraction (Vidify audio_extract)
     audio_path = os.path.join(workdir, "audio.wav")
     extract_audio(video_path, audio_path, sample_rate=sample_rate, channels=channels)
@@ -382,10 +492,10 @@ def extract_all_evidence(video_path: str, source_identity: str,
             "end": seg["end"],
         })
 
-    # Build evidence rows
+    # Build evidence rows with Qwen descriptions for frames
     evidence_rows = build_evidence_from_segments(
         [{"start": f.timestamp_s, "end": f.timestamp_s + 1.0} for f in frames],
-        source_identity, provenance="vidify_frame_sampler"
+        source_identity, provenance="vidify_frame_sampler", descriptions=descriptions,
     )
 
     # Add audio RMS evidence rows

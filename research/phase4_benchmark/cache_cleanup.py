@@ -5,14 +5,18 @@
 """
 Post-render temporary cache cleanup for SIGNAL's Vidify-based pipeline.
 
-Removes temporary frame directories, audio shards, and segment shards after a
-successful render. Preserves:
+Removes ONLY job-owned temporary extraction artifacts after a successful
+render. Never scans system temp directories or removes artifacts not
+explicitly owned by the current job.
+
+Preserves:
 - Store DB (append-only evidence/decisions)
 - Export dir artifacts (clip.mp4, report.json, edit-plan.json)
 - Persistent validated cache (cache_valid entries in store_meta)
+- Any artifact not created by this job
 
-Temporary artifacts are identified by workdir prefix and cleaned up after
-render completion. Errors are logged but never block render completion.
+Temporary artifacts are identified by exact workdir paths passed by the
+caller — never discovered by scanning arbitrary directories.
 """
 
 from __future__ import annotations
@@ -28,46 +32,73 @@ logger = logging.getLogger(__name__)
 TEMP_WORKDIR_PREFIXES = ("vidify_evidence_", "signal_extract_")
 
 
-def discover_temp_artifacts(root_dirs: list[str]) -> list[Path]:
-    """Scan root directories for temporary extraction artifacts.
+def _is_job_owned_artifact(path: Path, job_workdirs: list[Path]) -> bool:
+    """Return True if path is under one of the job-owned workdirs."""
+    path_str = str(path.resolve())
+    for jw in job_workdirs:
+        try:
+            path.relative_to(jw.resolve())
+            return True
+        except ValueError:
+            continue
+    return False
 
-    Returns list of Path objects pointing to temp workdirs that are safe to
-    delete after a successful render.
+
+def discover_temp_artifacts(job_workdirs: list[str]) -> list[Path]:
+    """Scan ONLY job-owned workdirs for temporary extraction artifacts.
+
+    Does NOT scan system temp directories or any directory not explicitly
+    owned by the current job.
+
+    Args:
+        job_workdirs: Exact workdir paths owned by this job.
+
+    Returns:
+        list of Path objects pointing to temp subdirs within job workdirs.
     """
     artifacts = []
-    for root in root_dirs:
-        root_path = Path(root)
-        if not root_path.exists():
+    for jw in job_workdirs:
+        jw_path = Path(jw)
+        if not jw_path.exists():
             continue
-        for entry in root_path.iterdir():
+        for entry in jw_path.rglob("*"):
             if entry.is_dir() and entry.name.startswith(TEMP_WORKDIR_PREFIXES):
-                artifacts.append(entry)
+                # Only include if it's under a job-owned workdir
+                if _is_job_owned_artifact(entry, [jw_path]):
+                    artifacts.append(entry)
     return artifacts
 
 
-def cleanup_temp_artifacts(root_dirs: list[str],
-                           preserve: list[str] | None = None) -> dict[str, Any]:
-    """Remove temporary extraction artifacts after render.
+def cleanup_temp_artifacts(job_workdirs: list[str],
+                           preserve_prefixes: list[str] | None = None) -> dict[str, Any]:
+    """Remove temporary extraction artifacts owned by this job after render.
 
     Args:
-        root_dirs: Directories to scan for temp workdirs (e.g., tempdir, cache dir).
-        preserve: Path prefixes to never delete (defensive safety).
+        job_workdirs: Exact workdir paths owned by this job. Only artifacts
+            under these directories are eligible for cleanup.
+        preserve_prefixes: Path prefixes to never delete (defensive safety).
 
     Returns:
         dict with keys: cleaned (list of paths), errors (list of str),
         bytes_freed (int).
     """
-    preserve = preserve or []
+    preserve_prefixes = preserve_prefixes or []
     cleaned = []
     errors = []
     bytes_freed = 0
 
-    artifacts = discover_temp_artifacts(root_dirs)
+    job_paths = [Path(jw) for jw in job_workdirs]
+    artifacts = discover_temp_artifacts(job_workdirs)
     for artifact in artifacts:
         # Defensive: never delete preserve-listed paths
         artifact_str = str(artifact)
-        if any(artifact_str.startswith(p) for p in preserve):
+        if any(artifact_str.startswith(p) for p in preserve_prefixes):
             logger.debug("[cache_cleanup] preserving %s", artifact_str)
+            continue
+
+        # Only delete job-owned inactive artifacts
+        if not _is_job_owned_artifact(artifact, job_paths):
+            logger.debug("[cache_cleanup] skipping non-job-owned %s", artifact_str)
             continue
 
         try:
@@ -99,21 +130,27 @@ def _dir_size(path: Path) -> int:
     return total
 
 
-def cleanup_after_render(render_output_dir: str,
-                         temp_roots: list[str] | None = None,
+def cleanup_after_render(job_workdirs: list[str],
+                         render_output_dir: str | None = None,
                          preserve_prefixes: list[str] | None = None) -> dict:
-    """Convenience wrapper: cleanup temp artifacts after a successful render.
+    """Convenience wrapper: cleanup job-owned temp artifacts after render.
 
-    This is the entry point called by the render wrapper after FFmpeg completes.
-    Never raises; errors are logged and returned in the result dict.
+    Only cleans up artifacts under the explicitly provided job workdirs.
+    Never scans system temp directories.
+
+    Args:
+        job_workdirs: Workdir paths owned by this job (e.g. extract workdir).
+        render_output_dir: Render output directory to preserve (never deleted).
+        preserve_prefixes: Additional path prefixes to never delete.
+
+    Returns:
+        dict with keys: cleaned, errors, bytes_freed.
     """
-    if temp_roots is None:
-        import tempfile
-        temp_roots = [tempfile.gettempdir()]
-    if preserve_prefixes is None:
-        preserve_prefixes = [render_output_dir]
+    preserve = list(preserve_prefixes or [])
+    if render_output_dir:
+        preserve.append(render_output_dir)
 
-    result = cleanup_temp_artifacts(temp_roots, preserve=preserve_prefixes)
+    result = cleanup_temp_artifacts(job_workdirs, preserve_prefixes=preserve)
     logger.info(
         "[cache_cleanup] post-render cleanup: cleaned=%d, errors=%d, bytes_freed=%d",
         len(result["cleaned"]), len(result["errors"]), result["bytes_freed"],

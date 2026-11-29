@@ -160,37 +160,6 @@ class _Control:
 # Cached evidence loading
 # ---------------------------------------------------------------------------
 
-def _load_cached_evidence(store: Store, source_identity: str) -> int:
-    """Load cached perception evidence from the persistent cache into the store.
-
-    Returns the number of evidence rows added.
-    """
-    import glob
-    cache_files = sorted(config.CACHE_DIR.glob("perception_*.json"))
-    added = 0
-    for cf in cache_files:
-        try:
-            data = json.loads(cf.read_text(encoding="utf-8"))
-        except Exception:
-            continue
-        rows = data.get("rows", [])
-        for r in rows:
-            if r.get("source_identity") != source_identity:
-                continue
-            store.add_evidence(
-                source_identity=r["source_identity"],
-                timestamp_s=r.get("timestamp_s"),
-                modality=r.get("modality", "visual"),
-                kind=r.get("kind", "observation"),
-                text=r.get("text", ""),
-                confidence=r.get("confidence"),
-                model=r.get("model"),
-                extraction_config=r.get("extraction_config"),
-                provenance=r.get("provenance", "perception"),
-            )
-            added += 1
-    return added
-
 
 def _build_evidence_text(store: Store, source_identity: str,
                          candidate_start: float, candidate_end: float,
@@ -463,7 +432,6 @@ def run_autonomous_validation(
                    info={k: info[k] for k in ("duration", "width", "height", "fps")})
 
         # ---- 3. Evidence pipeline: cache validation + fresh extraction (Phases A-B) ----
-        evidence_rows = _load_cached_evidence(store, source)
         store.set_meta("m3.3.source", source)
         store.set_meta("m3.3.editing_mode", editing_mode)
         store.set_meta("m3.3.candidate_start", str(candidate_start))
@@ -471,9 +439,10 @@ def run_autonomous_validation(
 
         # Phase A: Cache invalidation — check versioned cache key; exclude legacy
         # defective caches (batch-midpoint sampling, no audio_rms, no cuts).
+        # NEVER fall back to legacy/incompatible evidence.
         cache_valid = store.is_cache_valid(
             source, config.PIPELINE_VERSION,
-            json.dumps(config.CACHE_HASH_PARAMS, sort_keys=True),
+            config.cache_config_hash(),
         )
         extract_workdir = None
         extract_result = None
@@ -481,59 +450,62 @@ def run_autonomous_validation(
         if not cache_valid:
             # Mark legacy defective cache permanently excluded
             store.mark_legacy_defective(source)
-            if source_exists:
-                control.status("Cache invalid or legacy-defective: running fresh evidence extraction")
+            if not source_exists:
+                raise RuntimeError(
+                    f"Cache invalid and source media not found ({source}); "
+                    "cannot proceed without fresh evidence extraction."
+                )
+            control.status("Cache invalid or legacy-defective: running fresh evidence extraction")
 
-                # Phase B: Runtime frame sampling + scene segmentation + audio extraction
-                # (Vidify-reused). All timestamps are ACTUAL source timestamps.
-                extract_result = ev_extract.extract_all_evidence(
-                    source, source,
-                    fps=config.CACHE_HASH_PARAMS["fps"],
-                    scale=config.CACHE_HASH_PARAMS["scale"],
-                    scene_threshold=config.CACHE_HASH_PARAMS["scene_threshold"],
-                    sample_rate=config.CACHE_HASH_PARAMS["sample_rate"],
-                    channels=config.CACHE_HASH_PARAMS["channels"],
+            # Phase B: Runtime frame sampling + scene segmentation + audio extraction
+            # (Vidify-reused). All timestamps are ACTUAL source timestamps.
+            extract_result = ev_extract.extract_all_evidence(
+                source, source,
+                fps=config.CACHE_HASH_PARAMS["fps"],
+                scale=config.CACHE_HASH_PARAMS["scale"],
+                scene_threshold=config.CACHE_HASH_PARAMS["scene_threshold"],
+                sample_rate=config.CACHE_HASH_PARAMS["sample_rate"],
+                channels=config.CACHE_HASH_PARAMS["channels"],
+                workdir=str(dest / "work"),
+                qwen_client=model,
+                control=control,
+            )
+            # Save workdir for Phase E post-render cleanup
+            extract_workdir = extract_result["workdir"]
+            # Append extracted evidence to store immutably
+            for row in extract_result["evidence_rows"]:
+                store.add_evidence(
+                    source_identity=row["source_identity"],
+                    timestamp_s=row["timestamp_s"],
+                    modality=row["modality"],
+                    kind=row["kind"],
+                    text=row["text"],
+                    confidence=row["confidence"],
+                    model=row["model"],
+                    extraction_config=row["extraction_config"],
+                    provenance=row["provenance"],
                 )
-                # Save workdir for Phase E post-render cleanup
-                extract_workdir = extract_result["workdir"]
-                # Append extracted evidence to store immutably
-                for row in extract_result["evidence_rows"]:
-                    store.add_evidence(
-                        source_identity=row["source_identity"],
-                        timestamp_s=row["timestamp_s"],
-                        modality=row["modality"],
-                        kind=row["kind"],
-                        text=row["text"],
-                        confidence=row["confidence"],
-                        model=row["model"],
-                        extraction_config=row["extraction_config"],
-                        provenance=row["provenance"],
-                    )
-                # Mark cache valid for this pipeline version + config hash
-                store.mark_cache_valid(
-                    source, config.PIPELINE_VERSION,
-                    json.dumps(config.CACHE_HASH_PARAMS, sort_keys=True),
-                )
-                if extract_result["evidence_rows"]:
-                    evidence_rows = extract_result["evidence_rows"]
-                    control.status(
-                        f"Fresh evidence extraction: {len(extract_result['evidence_rows'])} new rows "
-                        f"({extract_result['duration']:.1f}s video); "
-                        f"total evidence rows in store: {store.count()}"
-                    )
-            else:
+            # Mark cache valid for this pipeline version + config hash
+            store.mark_cache_valid(
+                source, config.PIPELINE_VERSION,
+                config.cache_config_hash(),
+            )
+            if extract_result["evidence_rows"]:
                 control.status(
-                    f"Cache invalid but source not found ({source}); "
-                    "proceeding with cached evidence only"
+                    f"Fresh evidence extraction: {len(extract_result['evidence_rows'])} new rows "
+                    f"({extract_result['duration']:.1f}s video); "
+                    f"total evidence rows in store: {store.count()}"
                 )
 
+        # Query actual rows from store for validation and downstream use
+        evidence_rows = store.query(source_identity=source, limit=2000)
         store.log_first_attempt(
             step=1, stage="evidence_load",
-            raw_output=json.dumps({"rows_loaded": evidence_rows}),
+            raw_output=json.dumps({"rows_loaded": len(evidence_rows)}),
             parsed_ok=True, validation_error=None,
-            reasoning_content=f"Loaded {evidence_rows} evidence rows for {source}",
+            reasoning_content=f"Loaded {len(evidence_rows)} evidence rows for {source}",
         )
-        control.status(f"Loaded {evidence_rows} evidence rows")
+        control.status(f"Loaded {len(evidence_rows)} evidence rows")
         evidence_text = _build_evidence_text(store, source, candidate_start, candidate_end)
 
         # Build evidence dict for reference mechanisms (from store)
@@ -541,21 +513,9 @@ def run_autonomous_validation(
 
         # Phase C: Gameplay-first evidence quality validation — block before
         # Cutpoint candidate selection if evidence is insufficient.
-        # Query actual rows from store (evidence_rows from _load_cached_evidence
-        # is a count, not row dicts).
-        evidence_rows_for_validation = store.query(source_identity=source, limit=2000)
-        # When fresh extraction produced evidence (ffmpeg available), enforce
-        # strictly. When only legacy cached evidence is available (offline
-        # test scenarios without ffmpeg), warn but do not block — the legacy
-        # evidence is what we have and will be replaced by fresh extraction
-        # when ffmpeg is available.
-        fresh_extraction_performed = (
-            extract_workdir is not None
-            and extract_result is not None
-            and len(extract_result.get("evidence_rows", [])) > 0
-        )
+        # NO runtime bypass: invalid evidence always raises.
         validation = ev_validate.validate_evidence_quality(
-            evidence_rows_for_validation,
+            evidence_rows,
             duration=evidence_dict.get("duration", 0.0),
             min_coverage_ratio=0.3,
             min_audio_rms=5,
@@ -575,12 +535,9 @@ def run_autonomous_validation(
             gap_max=validation.gap_max,
             reason=validation.reason,
         )
-        if not validation.valid and fresh_extraction_performed:
-            raise RuntimeError(f"Evidence quality validation failed: {validation.reason}")
         if not validation.valid:
-            control.status(f"Evidence quality warning (legacy cache): {validation.reason}")
-        else:
-            control.status(f"Evidence quality validated: {validation.reason}")
+            raise RuntimeError(f"Evidence quality validation failed: {validation.reason}")
+        control.status(f"Evidence quality validated: {validation.reason}")
 
         # ---- 4. Build M2.2/M2.3/M3.2 guidance (assists model; model decides) ----
         profile_guidance = _build_profile_guidance(profile)
@@ -689,20 +646,19 @@ def run_autonomous_validation(
                 source=source, info=info, candidate=candidate, segments=segments,
                 options=options, destination=dest, control=control,
                 store=store, logger=logger, render_fn=render_fn,
+                safety_config=config.SAFETY,
             )
             control.status(f"Render: ok={auto.get('ok')} reason={auto.get('reason')}")
 
         # ---- Phase E: Post-render temporary cache cleanup ----
-        # Remove temp frame directories and audio shards; preserve Store DB,
-        # export dir artifacts, and persistent validated cache.
+        # Remove ONLY job-owned temp frame directories and audio shards;
+        # preserve Store DB, export dir artifacts, and persistent validated cache.
         cleanup_roots = []
         if extract_workdir:
             cleanup_roots.append(extract_workdir)
-        import tempfile
-        cleanup_roots.append(tempfile.gettempdir())
         cleanup_result = cache_cleanup.cleanup_after_render(
+            job_workdirs=cleanup_roots,
             render_output_dir=str(dest),
-            temp_roots=cleanup_roots,
             preserve_prefixes=[str(dest)],
         )
         control.status(f"Post-render cleanup: {len(cleanup_result['cleaned'])} temp dirs removed, "

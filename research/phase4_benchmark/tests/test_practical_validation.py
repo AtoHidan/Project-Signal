@@ -2,8 +2,7 @@
 
 Validates:
 - M2.2/M2.3/M3.2 guidance building (assists model, does not decide)
-- Reference mechanisms integration (E1-E8 engineered rules)
-- Cached evidence loading from persistent perception cache
+- Reference mechanisms integration (engineered rules)
 - Evidence text and segment building
 - Attempt 6 baseline comparison (output = 16.383s)
 - Full pipeline with FakeModel + fake render_fn (no real inference, no ffmpeg)
@@ -12,6 +11,7 @@ import json
 import os
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 from research.phase4_benchmark import practical_validation
 from research.phase4_benchmark import creative_profile as creative_profile_mod
@@ -24,8 +24,12 @@ def _profile():
     return creative_profile_mod.load_profile()
 
 
-def _source():
-    return r"C:\Users\mitso\Desktop\GTA 6 – CRAZY 5-Star Police Chase & Rampage at Vice Ocean Beach!.webm"
+def _make_source():
+    """Create a temp source file that exists (for os.path.exists checks)."""
+    f = tempfile.NamedTemporaryFile(suffix=".webm", delete=False)
+    f.write(b"fake webm header")
+    f.close()
+    return f.name
 
 
 def test_build_profile_guidance_presents_flexible_rules():
@@ -53,23 +57,9 @@ def test_build_edit_guidance_uses_creative_selection():
     assert "accept or veto" in text
 
 
-def test_load_cached_evidence_returns_rows():
-    store = Store(Path(tempfile.mkdtemp()) / "s.sqlite")
-    added = practical_validation._load_cached_evidence(store, _source())
-    assert added > 0, "should load cached GTA gameplay evidence rows"
-    store.close()
-
-
-def test_load_cached_evidence_unknown_source_returns_zero():
-    store = Store(Path(tempfile.mkdtemp()) / "s.sqlite")
-    added = practical_validation._load_cached_evidence(store, "nonexistent.webm")
-    assert added == 0
-    store.close()
-
-
 def test_build_evidence_text_from_store():
     store = Store(Path(tempfile.mkdtemp()) / "s.sqlite")
-    source = _source()
+    source = _make_source()
     store.add_evidence(source, 10.0, "transcript", "observation", "Hello world", 0.9, "m", None, "perception")
     store.add_evidence(source, 20.0, "visual", "observation", "Action peak", 0.8, "m", None, "perception")
     text = practical_validation._build_evidence_text(store, source, 0.0, 60.0)
@@ -81,7 +71,7 @@ def test_build_evidence_text_from_store():
 
 def test_build_segments_for_render_non_overlapping():
     store = Store(Path(tempfile.mkdtemp()) / "s.sqlite")
-    source = _source()
+    source = _make_source()
     store.add_evidence(source, 10.0, "transcript", "observation", "Segment one", 0.9, "m", None, "perception")
     store.add_evidence(source, 11.0, "transcript", "observation", "Segment two", 0.8, "m", None, "perception")
     segments = practical_validation._build_segments_for_render(store, source, 0.0, 30.0)
@@ -97,7 +87,7 @@ def test_build_evidence_dict_from_store():
     """evidence_dict should have segments, audio_rms, cuts, features, visual_events."""
     profile = _profile()
     store = Store(Path(tempfile.mkdtemp()) / "s.sqlite")
-    source = _source()
+    source = _make_source()
     store.add_evidence(source, 10.0, "transcript", "observation", "Hello world", 0.9, "m", None, "perception")
     store.add_evidence(source, 20.0, "visual", "observation", "Action peak", 0.8, "m", None, "perception")
     info = {"duration": 60.0, "width": 1920, "height": 1080, "fps": 30}
@@ -135,11 +125,48 @@ def test_compare_baseline_duration_delta():
 
 
 def test_full_pipeline_with_fake_model():
-    """End-to-end with FakeModel (no real inference) and fake render_fn."""
+    """End-to-end with FakeModel (no real inference) and fake render_fn.
+
+    Mocks extract_all_evidence to return valid synthetic evidence so the
+    pipeline can run offline without ffmpeg or a real source video.
+    """
+    source = _make_source()
     store = Store(Path(tempfile.mkdtemp()) / "s.sqlite")
-    source = _source()
-    added = practical_validation._load_cached_evidence(store, source)
-    assert added > 0
+
+    # Synthetic evidence with actual timestamps, audio_rms, and cuts
+    visual_rows = [
+        {"source_identity": source, "timestamp_s": float(i), "modality": "visual",
+         "kind": "frame", "text": "gameplay frame", "confidence": 0.8,
+         "model": "qwen3vl", "extraction_config": {"fps": 1.0, "scale": "256:144",
+         "source_frame": True, "actual_timestamp": True},
+         "provenance": "vidify_frame_sampler"} for i in range(0, 60, 2)
+    ]
+    audio_rows = [
+        {"source_identity": source, "timestamp_s": float(t), "modality": "audio",
+         "kind": "rms", "text": "", "confidence": 0.5, "model": None,
+         "extraction_config": {"sample_rate": 16000, "channels": 1,
+         "window_s": 0.2, "actual_timestamp": True},
+         "provenance": "vidify_audio_extract"} for t in range(0, 60, 10)
+    ]
+    cut_rows = [
+        {"source_identity": source, "timestamp_s": 10.0, "modality": "visual",
+         "kind": "cut", "text": "", "confidence": 0.7, "model": None,
+         "extraction_config": {"scene_threshold": 0.25, "actual_timestamp": True},
+         "provenance": "vidify_scene_segmentor"},
+        {"source_identity": source, "timestamp_s": 30.0, "modality": "visual",
+         "kind": "cut", "text": "", "confidence": 0.7, "model": None,
+         "extraction_config": {"scene_threshold": 0.25, "actual_timestamp": True},
+         "provenance": "vidify_scene_segmentor"},
+    ]
+    synthetic_result = {
+        "duration": 60.0,
+        "segments": [],
+        "frames": [],
+        "audio_rms": [{"time": t, "rms": 0.5} for t in range(0, 60, 10)],
+        "cuts": [{"start": 10.0, "end": 10.0}, {"start": 30.0, "end": 30.0}],
+        "evidence_rows": visual_rows + audio_rows + cut_rows,
+        "workdir": tempfile.mkdtemp(prefix="vidify_evidence_"),
+    }
 
     # FakeModel returns a valid creative plan JSON
     good_plan = json.dumps({
@@ -171,14 +198,23 @@ def test_full_pipeline_with_fake_model():
         render_calls.append((source, info, candidate, segments, options, destination, control))
         return rendered_path
 
-    result = practical_validation.run_autonomous_validation(
-        source=source,
-        editing_mode="cinematic_gameplay",
-        candidate_start=0.0,
-        candidate_end=60.0,
-        model=model,
-        render_fn=fake_render_fn,
-    )
+    with patch("research.phase4_benchmark.practical_validation.ev_extract.extract_all_evidence",
+               return_value=synthetic_result), \
+         patch("research.phase4_benchmark.practical_validation._probe",
+               return_value={"duration": 60.0, "width": 1920, "height": 1080, "fps": 30}), \
+         patch("research.phase4_benchmark.render_wrapper.SafetyController") as mock_safety:
+        mock_instance = mock_safety.return_value
+        mock_instance.start.return_value = None
+        mock_instance.stop.return_value = None
+        mock_instance.check.return_value = (True, [])
+        result = practical_validation.run_autonomous_validation(
+            source=source,
+            editing_mode="cinematic_gameplay",
+            candidate_start=0.0,
+            candidate_end=60.0,
+            model=model,
+            render_fn=fake_render_fn,
+        )
 
     assert result["ok"] is True, f"run failed: {result.get('reason')}"
     assert result["video_path"] == rendered_path
@@ -196,3 +232,4 @@ def test_full_pipeline_with_fake_model():
     # Verify model was called once (no silent retries)
     assert model.calls == 1, f"model should be called once, got {model.calls}"
     store.close()
+    os.unlink(source)

@@ -272,7 +272,7 @@ def test_cleanup_temp_artifacts_preserves_listed_paths():
         temp_dir.mkdir()
         (temp_dir / "frame_0001.jpg").write_text("x")
 
-        result = cache_cleanup.cleanup_temp_artifacts([td], preserve=[str(temp_dir)])
+        result = cache_cleanup.cleanup_temp_artifacts([td], preserve_prefixes=[str(temp_dir)])
 
         assert len(result["cleaned"]) == 0
         assert temp_dir.exists()
@@ -282,8 +282,8 @@ def test_cleanup_after_render_no_errors():
     """cleanup_after_render never raises, returns result dict."""
     with tempfile.TemporaryDirectory() as td:
         result = cache_cleanup.cleanup_after_render(
+            job_workdirs=[td],
             render_output_dir=td,
-            temp_roots=[td],
             preserve_prefixes=[td],
         )
         assert "cleaned" in result

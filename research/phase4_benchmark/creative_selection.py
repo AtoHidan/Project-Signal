@@ -227,7 +227,8 @@ def build_feature_grids(evidence, profile, editing_mode):
     # Laughter grid from audio events (audio_rms surges as proxy)
     laughter_grid = [0.0] * n
     for a in audio:
-        if a.get("rms", 0) > 0.4:  # loud audio as laugh proxy
+        rms_val = a.get("rms")
+        if rms_val is not None and rms_val > 0.4:  # loud audio as laugh proxy
             i = int(a["time"] / DT)
             if 0 <= i < n:
                 laughter_grid[i] = max(laughter_grid[i], 0.8)

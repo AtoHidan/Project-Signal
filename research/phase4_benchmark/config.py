@@ -4,6 +4,7 @@ Reuses the validated Phase 4 Task 1 model/runtime configuration (no new model
 downloads, no controller optimization). Budgets are declared BEFORE the run and
 enforced by the orchestrator/wrapper (PLAN.md v2 9).
 """
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -59,9 +60,19 @@ CACHE_HASH_PARAMS = {
     "scene_threshold": 0.25,
     "sample_rate": 16000,
     "channels": 1,
-    "qwen3vl_perception_config": "from config.PERCEPTION_RUNTIME",
+    "qwen3vl_perception_config": PERCEPTION_RUNTIME,
     "source_identity": str(SOURCE_MEDIA),
 }
+
+# Stable hash of the extraction/model configuration for cache fingerprinting.
+# Serializes all CACHE_HASH_PARAMS values deterministically so any change to
+# extraction or model configuration invalidates the cache.
+def cache_config_hash() -> str:
+    """Return a deterministic SHA-256 hash of the actual extraction/model config."""
+    return hashlib.sha256(
+        json.dumps(CACHE_HASH_PARAMS, sort_keys=True, default=str).encode("utf-8")
+    ).hexdigest()
+
 
 # Legacy defective cache exclusion (cutpoint-validation-02 audit)
 LEGACY_DEFECTIVE_CACHE = {
