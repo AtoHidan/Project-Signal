@@ -34,12 +34,13 @@
     "human_touchpoints": ["optional format selection", "final video review", "publishing approval"],
     "future_requirement": "optional automatic single-beep censorship of spoken slurs (configurable, default off)"
   },
-  "resource_budgets": {"gpu_gib": 4, "cpu_gib": 4, "disk_gib": 2, "note": "4/4/2 GiB = GPU/CPU/disk soft caps enforced by SafetyController + ResourceSampler; abort on breach."},
+  "parameter_policy": "Creative parameter ranges are flexible guidance, not mandatory rules. The editor may deviate when narrative or audio context warrants, within safety budgets and guardrails.",
+  "resource_budgets": {"ram_gib": 4, "commit_gib": 4, "vram_gib": 2, "note": "Minimum available headroom enforced by SafetyController (config.SAFETY: min_ram_free_bytes=4 GiB, min_commit_free_bytes=4 GiB, min_vram_free_bytes=2 GiB); abort on breach."},
   "guardrails": [
     "No source-specific hardcoded jokes or timestamps; reuse aggregate parameters.",
     "Reuse cached WAV/cuts/audio/transcript/visual evidence.",
     "Targeted visual investigation guided by dialogue, cuts, audio events, narrative context.",
-    "Maintain 4/4/2 GiB safety, live progress/ETA, incremental checkpoints.",
+    "Maintain 4 GiB RAM / 4 GiB commit / 2 GiB VRAM minimum headroom, live progress/ETA, incremental checkpoints.",
     "No production modifications, new dependencies, or model downloads. Do not start benchmark Attempt 7 (a prior full-pipeline attempt) without explicit authorization."
   ]
 }

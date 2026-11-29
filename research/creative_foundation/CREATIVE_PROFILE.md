@@ -23,7 +23,9 @@ approval**. Format may be selected or changed optionally at any time.
 | questions / segments | 42 / 214 | 23 / 147 |
 | RMS dynamic range dB | 17.4 | 28.3 |
 
-## Techniques (parameters are ranges)
+## Techniques (parameters are flexible guidance, not mandatory rules)
+Ranges guide the editor; deviate when narrative/audio context warrants, within
+safety budgets and guardrails.
 1. **Conversational humor** - short call-and-response turns; median segment
    1.2-2.0 s, gap 0.2-2.0 s, question ratio 0.15-0.25.
 2. **Comedic timing & anticipation** - deadpan setup then bait-and-switch;
@@ -47,8 +49,8 @@ approval**. Format may be selected or changed optionally at any time.
 
 ## Guardrails
 No source-specific jokes/timestamps; reuse cached WAV/cuts/audio/transcript/
-visual; targeted visual checks guided by dialogue/cuts/audio; 4/4/2 GiB
-safety (GPU/CPU/disk soft caps via SafetyController + ResourceSampler);
+visual; targeted visual checks guided by dialogue/cuts/audio; 4 GiB RAM /
+4 GiB commit / 2 GiB VRAM minimum headroom (SafetyController, abort on breach);
 live progress/ETA; incremental checkpoints; no production edits, new deps, or
 model downloads. Do not start benchmark Attempt 7 (a prior full-pipeline
 attempt) without explicit authorization.
