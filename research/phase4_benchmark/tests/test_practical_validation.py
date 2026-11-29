@@ -212,7 +212,8 @@ def test_full_pipeline_with_fake_model():
             editing_mode="cinematic_gameplay",
             candidate_start=0.0,
             candidate_end=60.0,
-            model=model,
+            qwen_model=model,
+            creative_model=model,
             render_fn=fake_render_fn,
         )
 

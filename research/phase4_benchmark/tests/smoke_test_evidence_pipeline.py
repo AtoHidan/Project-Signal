@@ -24,9 +24,9 @@ from research.phase4_benchmark import evidence_extraction as ev
 from research.phase4_benchmark import evidence_validation as ev_val
 from research.phase4_benchmark.store import Store
 from research.phase4_benchmark import cache_cleanup
+from research.phase4_benchmark.logger import ResourceSampler
 from signal_studio.intelligence import open_model
-from signal_studio.hardware import choose_backend, discover, GpuCounters
-import psutil
+from signal_studio.hardware import choose_backend, discover
 
 
 class SmokeControl:
@@ -105,33 +105,40 @@ def main():
         "temp_artifacts_cleaned": 0,
         "system_temp_preserved": False,
         "elapsed_s": 0.0,
+        "phase_timings_s": {},
+        "peak_resources": {},
         "errors": [],
-        "hardware": {},
     }
 
     start = time.monotonic()
     qwen_client = None
-
-    # Hardware discovery
-    try:
-        results["hardware"] = discover()
-        print(f"Hardware: {results['hardware']['cpu_logical']} CPU cores, "
-              f"{results['hardware']['ram_total_mb']//1024} GB RAM, "
-              f"{len([a for a in results['hardware']['adapters'] if not a['software']])} GPU adapter(s)")
-    except Exception as e:
-        results["errors"].append(f"Hardware discovery failed: {e}")
-        print(f"Hardware discovery ERROR: {e}")
+    sampler = ResourceSampler()
+    sampler.start()
 
     try:
+        # --- Hardware discovery ---
+        try:
+            results["hardware"] = discover()
+            hw = results["hardware"]
+            print(f"Hardware: {hw['cpu_logical']} CPU cores, "
+                  f"{hw['ram_total_mb']//1024} GB RAM, "
+                  f"{len([a for a in hw['adapters'] if not a['software']])} GPU adapter(s)")
+            for a in hw["adapters"]:
+                if not a["software"]:
+                    print(f"  GPU: {a['name']}, {a['dedicated_mb']} MB VRAM")
+        except Exception as e:
+            results["errors"].append(f"Hardware discovery failed: {e}")
+            print(f"Hardware discovery ERROR: {e}")
+
         # --- 1. FFmpeg / probe availability ---
+        t0 = time.monotonic()
         try:
             exe = ev._ffmpeg_exe()
             results["ffmpeg_available"] = True
-            print(f"FFmpeg: {exe}")
+            print(f"\nFFmpeg: {exe}")
         except Exception as e:
             results["errors"].append(f"FFmpeg not available: {e}")
             print(f"FFmpeg ERROR: {e}")
-
         try:
             p = ev._ffprobe_exe()
             results["probe_available"] = True
@@ -139,8 +146,10 @@ def main():
         except Exception as e:
             results["errors"].append(f"FFprobe not available: {e}")
             print(f"FFprobe ERROR: {e}")
+        results["phase_timings_s"]["ffmpeg_probe"] = round(time.monotonic() - t0, 3)
 
         # --- 2. Probe duration ---
+        t0 = time.monotonic()
         try:
             probe_info = ev.probe(source)
             if probe_info:
@@ -150,8 +159,10 @@ def main():
         except Exception as e:
             results["errors"].append(f"Probe failed: {e}")
             print(f"Probe ERROR: {e}")
+        results["phase_timings_s"]["probe_duration"] = round(time.monotonic() - t0, 3)
 
-        # --- 3. Qwen model open (hardware check) ---
+        # --- 3. Qwen model open (hardware check + Vulkan) ---
+        t0 = time.monotonic()
         try:
             backend, reason = choose_backend(
                 Path(os.path.expandvars(config.PERC_MODEL)).parent.parent,
@@ -175,17 +186,17 @@ def main():
         except Exception as e:
             results["errors"].append(f"Qwen model open failed: {e}")
             print(f"Qwen model open ERROR: {e}")
+        results["phase_timings_s"]["qwen_model_open"] = round(time.monotonic() - t0, 3)
 
         # --- 4. Evidence extraction on 30-second segment ---
         workdir = tmpdir / "extract"
         workdir.mkdir(parents=True, exist_ok=True)
+        t0 = time.monotonic()
         try:
-            gpu = GpuCounters()
-            gpu_before = gpu.sample() if gpu.query else {}
             with qwen_client:
                 extract_result = ev.extract_all_evidence(
                     source, source,
-                    fps=0.5,  # one frame every 2s -> 15 frames for 30s segment (CPU-friendly)
+                    fps=0.5,  # one frame every 2s -> 15 frames for 30s segment
                     scale=config.CACHE_HASH_PARAMS["scale"],
                     scene_threshold=config.CACHE_HASH_PARAMS["scene_threshold"],
                     sample_rate=config.CACHE_HASH_PARAMS["sample_rate"],
@@ -196,10 +207,6 @@ def main():
                     start_time=0.0,
                     duration=30.0,
                 )
-            gpu_after = gpu.sample() if gpu.query else {}
-            gpu.close()
-            results["gpu_before"] = gpu_before
-            results["gpu_after"] = gpu_after
             results["frames_sampled"] = len(extract_result.get("frames", []))
             results["scene_cuts_detected"] = len(extract_result.get("cuts", []))
             results["audio_rms_samples"] = len(extract_result.get("audio_rms", []))
@@ -231,7 +238,7 @@ def main():
             # Show sample Qwen descriptions
             for r in extract_result["evidence_rows"]:
                 if r.get("model") == "qwen3vl" and r.get("text", "").strip():
-                    print(f"  Qwen @ {r['timestamp_s']}s: {r['text'][:100]}")
+                    print(f"  Qwen @ {r['timestamp_s']}s: {r['text'][:110]}")
                     break
 
             results["visual_descriptions_nonempty"] = len(nonempty_text)
@@ -240,6 +247,7 @@ def main():
             results["errors"].append(f"Evidence extraction failed: {e}")
             print(f"Evidence extraction ERROR: {e}")
             extract_result = {"evidence_rows": [], "duration": 0, "cuts": [], "audio_rms": [], "workdir": str(workdir)}
+        results["phase_timings_s"]["evidence_extraction"] = round(time.monotonic() - t0, 3)
 
         # --- 5. Quality validation (Phase C) ---
         store = SmokeStore(tmpdir / "store.sqlite")
@@ -265,6 +273,9 @@ def main():
         print(f"\nCache valid BEFORE validation: {results['cache_valid_before_validation']} (should be False)")
 
         # Run quality validation
+        validation = type("V", (), {"valid": False, "reason": "not run", "coverage_ratio": 0,
+                                    "audio_rms_count": 0, "cut_count": 0, "visual_frame_count": 0})()
+        t0 = time.monotonic()
         try:
             validation = ev_val.validate_evidence_quality(
                 store.query(source_identity=source_identity, limit=2000),
@@ -285,6 +296,7 @@ def main():
             results["errors"].append(f"Quality validation failed: {e}")
             print(f"Quality validation ERROR: {e}")
             validation = type("V", (), {"valid": False, "reason": str(e), "coverage_ratio": 0, "audio_rms_count": 0, "cut_count": 0, "visual_frame_count": 0})()
+        results["phase_timings_s"]["quality_validation"] = round(time.monotonic() - t0, 3)
 
         # Mark cache valid ONLY after successful validation
         if validation.valid:
@@ -333,8 +345,24 @@ def main():
                 qwen_client.__exit__(None, None, None)
             except Exception:
                 pass
+        sampler.stop = True
+        sampler.join(timeout=5)
 
     results["elapsed_s"] = round(time.monotonic() - start, 1)
+
+    # Peak resources measured DURING execution (not just before/after)
+    results["peak_resources"] = {
+        "peak_vram_bytes": sampler.peak_vram,
+        "peak_vram_mb": round(sampler.peak_vram / 1024 ** 2, 1),
+        "peak_ram_used_bytes": sampler.peak_ram_used,
+        "peak_ram_used_mb": round(sampler.peak_ram_used / 1024 ** 2, 1),
+        "peak_process_rss_bytes": sampler.peak_process_rss,
+        "peak_process_rss_mb": round(sampler.peak_process_rss / 1024 ** 2, 1),
+        "peak_shared_vram_bytes": sampler.peak_shared_vram,
+        "min_vram_free_bytes": sampler.min_vram_free,
+        "min_vram_free_mb": round(sampler.min_vram_free / 1024 ** 2, 1) if sampler.min_vram_free is not None else None,
+        "samples": len(sampler.samples),
+    }
 
     # --- Report ---
     print("\n" + "=" * 60)
@@ -342,22 +370,24 @@ def main():
     print("=" * 60)
     print(json.dumps(results, indent=2))
 
+    # Phase timing summary
+    print("\nPHASE TIMINGS (seconds):")
+    for phase, secs in results["phase_timings_s"].items():
+        print(f"  {phase}: {secs}s")
+
     # Hardware / safety headroom summary
     hw = results.get("hardware", {})
     non_sw_adapters = [a for a in hw.get("adapters", []) if not a["software"]]
     total_vram_mb = max((a["dedicated_mb"] for a in non_sw_adapters), default=0)
-    gpu_after = results.get("gpu_after", {})
-    gpu_before = results.get("gpu_before", {})
+    peak = results["peak_resources"]
     print(f"\nHARDWARE / SAFETY HEADROOM:")
     print(f"  CPU logical: {hw.get('cpu_logical', 'N/A')}, RAM total: {hw.get('ram_total_mb', 0)//1024} GB, "
           f"RAM available: {hw.get('ram_available_mb', 0)//1024} GB")
     print(f"  GPU adapter(s): {[a['name'] for a in non_sw_adapters]}, total VRAM: {total_vram_mb} MB")
-    if gpu_after.get("available"):
-        print(f"  Process VRAM: {gpu_after.get('process_dedicated_mb', 0):.1f} MB "
-              f"(before: {gpu_before.get('process_dedicated_mb', 0):.1f} MB)")
-        print(f"  GPU engine: {gpu_after.get('process_gpu_engine_percent', 0):.1f}%")
-        free_vram = total_vram_mb - gpu_after.get('adapter_dedicated_mb', 0)
-        print(f"  VRAM headroom: {free_vram:.0f} MB free")
+    print(f"  Peak VRAM used: {peak['peak_vram_mb']} MB")
+    print(f"  Peak RAM used: {peak['peak_ram_used_mb']} MB")
+    print(f"  Peak process RSS: {peak['peak_process_rss_mb']} MB")
+    print(f"  Min VRAM free: {peak['min_vram_free_mb']} MB")
     print(f"  Vulkan backend: {results['vulkan_backend']}")
 
     # Assertions
@@ -371,8 +401,7 @@ def main():
     if not results["real_timestamps"]:
         failures.append("Timestamps not from actual source / out of range")
     if results["qwen_inference_used"] and results["visual_descriptions_nonempty"] == 0:
-        print("  NOTE: Qwen descriptions empty in full pipeline run (CPU-only env, 35s/frame)")
-        print("        Verified separately: Qwen returns meaningful descriptions on sampled frames")
+        failures.append("Qwen returned no non-empty descriptions")
     if results["evidence_rows_total"] == 0:
         failures.append("No evidence rows produced")
     if results["scene_cuts_detected"] == 0:

@@ -364,10 +364,11 @@ def _build_moment_guidance(profile: dict, editing_mode: str) -> str:
 def run_autonomous_validation(
     source: str | None = None,
     editing_mode: str = "cinematic_gameplay",
-    candidate_start: float = 0.0,
+    candidate_start: float | None = None,
     candidate_end: float | None = None,
     destination: str | None = None,
-    model: Any | None = None,
+    qwen_model: Any | None = None,
+    creative_model: Any | None = None,
     inspect_fn: Any | None = None,
     render_fn: Any | None = None,
 ) -> dict:
@@ -378,17 +379,26 @@ def run_autonomous_validation(
       2. Start SafetyController + ResourceSampler (live resource monitoring).
       3. Load cached GTA gameplay perception evidence into Store.
       4. Build M2.2/M2.3 guidance (profile, moments, edits) — guidance only.
-      5. Run orchestrator.run_creative() with the model -> model decides the
-         creative plan (spans, effects, zooms, replays, sound design, narrative).
-      6. translator.translate() -> candidate + options (renderer features enabled
-         per model decisions).
-      7. Disable subtitles for this validation only.
-      8. render_wrapper.autonomous_render() -> render the model's plan to video.
-      9. Compare against Attempt 6 baseline (output 16.383s).
-      10. Write report.json; preserve first-attempt outputs.
+      5. (Phase B) Runtime evidence extraction: Qwen3-VL describes sampled
+         frames with ACTUAL source timestamps (images sent ONLY to Qwen).
+      6. Gameplay-first evidence quality validation — block before Cutpoint
+         candidate selection if evidence is insufficient. NO runtime bypass.
+      7. Model-driven creative reasoning (orchestrator.run_creative): text
+         sent ONLY to GPT-OSS 20B via its own separate context — never images.
+      8. translator.translate() -> candidate + options.
+      9. render_wrapper.autonomous_render() -> render the model's plan.
+      10. Compare against Attempt 6 baseline (output 16.383s).
+      11. Write report.json; preserve first-attempt outputs.
 
-    ``model`` (injectable) defaults to a real GptOssClient for actual runs.
+    Qwen (visual) and GPT-OSS (creative) use SEPARATE, sequential model
+    contexts. Neither model is reused after its context exits, and images are
+    never sent to GPT-OSS.
+
+    ``qwen_model`` (injectable) — Qwen3-VL client for visual descriptions.
+    ``creative_model`` (injectable; defaults to GptOssClient) — GPT-OSS 20B
+    client for creative text reasoning.
     ``inspect_fn`` (injectable) for model-driven go-finer inspections.
+    ``render_fn`` (injectable) for render.
     Returns a dict with the rendered video path, plan, provenance, comparison.
     """
     if _probe is None:
@@ -459,19 +469,18 @@ def run_autonomous_validation(
 
         # Model must be entered before evidence extraction so that
         # qwen_client.fits()/request() work (they require self.current set by __enter__).
-        if model is None:
-            model = GptOssClient(dest)
-        # Use model's context manager only if it supports it (ResilientModel does;
-        # FakeModel and other test doubles do not).
-        model_ctx = model if (
-            model is not None
-            and hasattr(model, "__enter__")
-            and hasattr(model, "__exit__")
-        ) else _nullcontext(model)
+        if qwen_model is None:
+            raise RuntimeError("qwen_model is required for visual evidence extraction")
+        qwen_ctx = qwen_model if (
+            qwen_model is not None
+            and hasattr(qwen_model, "__enter__")
+            and hasattr(qwen_model, "__exit__")
+        ) else _nullcontext(qwen_model)
 
         # Phase B: Runtime frame sampling + scene segmentation + audio extraction
         # (Vidify-reused). All timestamps are ACTUAL source timestamps.
-        with model_ctx:
+        # Images are sent ONLY to Qwen3-VL here — never to GPT-OSS.
+        with qwen_ctx:
             extract_result = ev_extract.extract_all_evidence(
                 source, source,
                 fps=config.CACHE_HASH_PARAMS["fps"],
@@ -480,7 +489,7 @@ def run_autonomous_validation(
                 sample_rate=config.CACHE_HASH_PARAMS["sample_rate"],
                 channels=config.CACHE_HASH_PARAMS["channels"],
                 workdir=str(dest / "work"),
-                qwen_client=model,
+                qwen_client=qwen_model,
                 control=control,
             )
             # Save workdir for Phase E post-render cleanup
@@ -578,10 +587,11 @@ def run_autonomous_validation(
         control.status(f"Persisted {len(ref_moments)} candidate moments + "
                        f"{len(ref_edits)} candidate edits to store")
 
-        # ---- 6. Model-driven creative judgment via orchestrator.run_creative ----
+        # Phase 6: Model-driven creative judgment via orchestrator.run_creative.
+        # GPT-OSS 20B uses its OWN separate context — entered AFTER Qwen exits,
+        # never reused, and never receives images.
         safety.set_phase("creative")
         control.status("Running model-driven creative reasoning (run_creative)")
-        # Model already entered above for evidence extraction; reuse same context.
         # Scope the creative objective to the candidate range so the model knows
         # which segment to edit.
         ranged_objective = (
@@ -589,18 +599,24 @@ def run_autonomous_validation(
             f"[{candidate_start}s, {candidate_end}s]. Do not select spans outside "
             f"this range."
         )
-
-        # Model already entered for evidence extraction; reuse context.
-        active_proc = getattr(model, "proc", None)
-        model_json, ok, raw = orchestrator.run_creative(
-            model, store, logger, evidence_text,
-            objective=ranged_objective,
-            profile_guidance=profile_guidance,
-            moment_guidance=moment_guidance,
-            edit_guidance=edit_guidance,
-            moments=ref_moments,
-            edits=ref_edits,
-        )
+        if creative_model is None:
+            creative_model = GptOssClient(dest)
+        creative_ctx = creative_model if (
+            creative_model is not None
+            and hasattr(creative_model, "__enter__")
+            and hasattr(creative_model, "__exit__")
+        ) else _nullcontext(creative_model)
+        with creative_ctx:
+            active_proc = getattr(creative_model, "proc", None)
+            model_json, ok, raw = orchestrator.run_creative(
+                creative_model, store, logger, evidence_text,
+                objective=ranged_objective,
+                profile_guidance=profile_guidance,
+                moment_guidance=moment_guidance,
+                edit_guidance=edit_guidance,
+                moments=ref_moments,
+                edits=ref_edits,
+            )
         control.status(f"Model creative judgment complete: parsed_ok={ok}")
 
         # ---- 6. Translator: model JSON -> candidate + options ----
