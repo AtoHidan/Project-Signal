@@ -22,7 +22,9 @@ class Blocked(RuntimeError):
 
 
 def git(*args, check=True):
-    result = subprocess.run(['git', *args], stdin=subprocess.DEVNULL, capture_output=True, timeout=90)
+    creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0
+    result = subprocess.run(['git', *args], stdin=subprocess.DEVNULL, capture_output=True, timeout=90,
+                            creationflags=creationflags)
     if check and result.returncode:
         raise Blocked(f'git {args[0]} failed (exit {result.returncode}); inspect Git status or retry manually.')
     return result
@@ -113,8 +115,10 @@ class Sync:
                        '[System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100 }; '
                        'if (!$script:shown) { exit 2 } } finally { $n.Dispose() }')
             try:
+                creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0
                 result = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-NoLogo', '-WindowStyle', 'Hidden', '-Command', command],
-                                        env=env, timeout=15, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                        env=env, timeout=15, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                        creationflags=creationflags)
                 confirmed = result.returncode == 0
             except (OSError, subprocess.TimeoutExpired):
                 confirmed = False
