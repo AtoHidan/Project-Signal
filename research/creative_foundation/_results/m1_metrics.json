@@ -1,0 +1,32 @@
+{
+  "zombie": {
+    "duration_s": 840.4,
+    "cuts": 66,
+    "cut_rate_per_min": 4.7,
+    "silences": 29,
+    "segments": 214,
+    "speech_rate_per_min": 15.3,
+    "median_seg_s": 1.46,
+    "median_gap_s": 0.4,
+    "questions": 42,
+    "exclamations": 45,
+    "laughter_markers": 0,
+    "rms_median_db": -21.2,
+    "rms_dynamic_range_db": 17.4
+  },
+  "rust": {
+    "duration_s": 893.8,
+    "cuts": 199,
+    "cut_rate_per_min": 13.4,
+    "silences": 309,
+    "segments": 147,
+    "speech_rate_per_min": 9.9,
+    "median_seg_s": 1.89,
+    "median_gap_s": 1.85,
+    "questions": 23,
+    "exclamations": 22,
+    "laughter_markers": 1,
+    "rms_median_db": -26.7,
+    "rms_dynamic_range_db": 28.3
+  }
+}

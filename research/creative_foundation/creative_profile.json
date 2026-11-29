@@ -1,0 +1,45 @@
+{
+  "schema": "signal.creative_profile/v1",
+  "scope": "General-purpose gameplay intelligence. Supports cinematic gameplay, cinematic trailers, frag montages, comedy, and custom styles. Stimpee-inspired comedy is ONE specialization, not the whole product.",
+  "product_flow": "Autonomous capture -> understanding -> editing -> production without mandatory user interaction until final video review and publishing approval. Users may optionally select or change creative format at any time.",
+  "evidence_base": {
+    "sources": "2 reference videos (zombie 840s, rust 894s) + 720p visual + transcripts + cuts/audio",
+    "metrics_file": "_results/m1_metrics.json",
+    "note": "Aggregate, source-agnostic ranges; never hardcode jokes or timestamps."
+  },
+  "editing_modes": {
+    "cinematic_gameplay": {"cut_rate_per_min": [3, 6], "shot_mix": "wide establishing + close-up reactions", "pacing": "breathing room; score-led", "humor": "optional understatement"},
+    "cinematic_trailer": {"cut_rate_per_min": [6, 12], "structure": "build -> drop -> title", "pacing": "accelerating", "humor": "optional cold-open gag"},
+    "frag_montage": {"cut_rate_per_min": [10, 16], "trigger": "action peaks (motion/audio surge)", "pacing": "fast, beat-synced", "humor": "minimal"},
+    "comedy": {"cut_rate_per_min": [4, 14], "trigger": "dialogue punchlines + reactions", "pacing": "dialogue-led with beat pauses", "humor": "primary"},
+    "custom": {"cut_rate_per_min": "user", "structure": "user", "humor": "user"}
+  },
+  "techniques": [
+    {"id": "conversational_humor", "name": "Conversational humor", "description": "Sustained first-person call-and-response banter; short turns; questions as setups; immediate answers/reactions.", "parameters": {"median_segment_s": [1.2, 2.0], "inter_speaker_gap_s": [0.2, 2.0], "question_ratio": [0.15, 0.25]}, "evidence": "zombie 15.3 speech/min, median seg 1.46s, gap 0.4s, 42 questions/214 seg; rust gap 1.85s"},
+    {"id": "comedic_timing", "name": "Comedic timing & anticipation", "description": "Deadpan setup then bait-and-switch payoff; hold a beat (short silence) before the punchline; let anticipation build.", "parameters": {"pre_punchline_pause_s": [0.4, 1.5], "setup_to_payoff_s": [2, 8], "evidence": "to_be_measured"}, "evidence": "rust parody-ad cold open -> 'I don't think I want to wake up'; 309 silences"},
+    {"id": "punchline_reaction", "name": "Punchlines & reactions", "description": "Place a reaction shot or cut within 1-2s of a punchline; use close-ups for reactions; do not cut mid-word.", "parameters": {"reaction_delay_s": [0.5, 2.0], "reaction_shot": "close-up or facecam", "evidence": "to_be_measured"}, "evidence": "zombie close-ups; cut points near dialogue"},
+    {"id": "transitions", "name": "Transitions", "description": "Hard cuts on action/dialogue; scale cut density to mode; avoid cutting mid-sentence; use cut on motion peaks for montages.", "parameters": {"cut_rate_per_min_by_mode": "see editing_modes", "avoid_mid_word": true}, "evidence": "zombie 4.7/min vs rust 13.4/min"},
+    {"id": "sound_design", "name": "Sound design", "description": "Preserve dialogue; duck music under speech; use silence as a comedic beat; add SFX on punchlines; respect natural dynamics.", "parameters": {"dialogue_priority": "highest", "silence_as_beat": true, "music_duck_db": [-12, -6], "evidence": "to_be_measured"}, "evidence": "RMS dynamic range 17-28 dB; 29/309 silences"},
+    {"id": "pacing", "name": "Pacing", "description": "Match segment length and gap to mode; continuous banter for comedy, pause-heavy for deadpan; accelerate toward payoff.", "parameters": {"median_segment_s": [1.2, 2.0], "median_gap_s": [0.3, 2.0]}, "evidence": "zombie gap 0.4s vs rust 1.85s"},
+    {"id": "storytelling", "name": "Storytelling", "description": "Setup -> escalation -> payoff; cold-open hook in first 5s; recurring motifs; understatement over exaggeration.", "parameters": {"hook_window_s": [0, 5], "structure": ["setup", "escalation", "payoff"], "evidence": "to_be_measured"}, "evidence": "rust setup->survival escalation; zombie escalating battle"}
+  ],
+  "comedy_profile": {
+    "name": "Stimpee-inspired comedy (one specialization)",
+    "primary_techniques": ["conversational_humor", "comedic_timing", "punchline_reaction", "pacing"],
+    "defaults": {"cut_rate_per_min": [4, 14], "median_segment_s": [1.2, 2.0], "question_ratio": [0.15, 0.25], "pre_punchline_pause_s": [0.4, 1.5]},
+    "selection_signal": "dialogue density + punchline/reaction beats + audio surges; not exhaustive frame analysis"
+  },
+  "autonomy": {
+    "flow": "capture -> understand -> edit -> produce autonomously",
+    "human_touchpoints": ["optional format selection", "final video review", "publishing approval"],
+    "future_requirement": "optional automatic single-beep censorship of spoken slurs (configurable, default off)"
+  },
+  "resource_budgets": {"gpu_gib": 4, "cpu_gib": 4, "disk_gib": 2, "note": "4/4/2 GiB = GPU/CPU/disk soft caps enforced by SafetyController + ResourceSampler; abort on breach."},
+  "guardrails": [
+    "No source-specific hardcoded jokes or timestamps; reuse aggregate parameters.",
+    "Reuse cached WAV/cuts/audio/transcript/visual evidence.",
+    "Targeted visual investigation guided by dialogue, cuts, audio events, narrative context.",
+    "Maintain 4/4/2 GiB safety, live progress/ETA, incremental checkpoints.",
+    "No production modifications, new dependencies, or model downloads. Do not start benchmark Attempt 7 (a prior full-pipeline attempt) without explicit authorization."
+  ]
+}

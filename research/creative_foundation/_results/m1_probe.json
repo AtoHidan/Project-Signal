@@ -1,0 +1,42 @@
+{
+  "zombie_orig": {
+    "duration": 840.361,
+    "start_time": null,
+    "width": 3840,
+    "height": 2160,
+    "r_frame_rate": null,
+    "avg_frame_rate": null,
+    "codec_name": null,
+    "size": null
+  },
+  "zombie_720": {
+    "duration": 840.361,
+    "start_time": null,
+    "width": 1280,
+    "height": 720,
+    "r_frame_rate": null,
+    "avg_frame_rate": null,
+    "codec_name": null,
+    "size": null
+  },
+  "rust_orig": {
+    "duration": 893.841,
+    "start_time": null,
+    "width": 1920,
+    "height": 1080,
+    "r_frame_rate": null,
+    "avg_frame_rate": null,
+    "codec_name": null,
+    "size": null
+  },
+  "rust_720": {
+    "duration": 893.841,
+    "start_time": null,
+    "width": 1280,
+    "height": 720,
+    "r_frame_rate": null,
+    "avg_frame_rate": null,
+    "codec_name": null,
+    "size": null
+  }
+}
