@@ -129,15 +129,19 @@ def test_evidence_validation_persistence():
 # ---------------------------------------------------------------------------
 
 def _make_evidence_row(modality, kind, ts, confidence=0.5):
+    text = "sampled gameplay frame" if kind == "frame" else ""
+    extraction = {"actual_timestamp": True}
+    if kind == "frame":
+        extraction["description_status"] = "complete"
     return {
         "source_identity": "src1",
         "timestamp_s": ts,
         "modality": modality,
         "kind": kind,
-        "text": "",
+        "text": text,
         "confidence": confidence,
-        "model": None,
-        "extraction_config": {},
+        "model": "qwen3vl" if kind == "frame" else None,
+        "extraction_config": extraction,
         "provenance": "test",
     }
 

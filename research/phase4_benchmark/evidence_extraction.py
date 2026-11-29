@@ -417,40 +417,71 @@ def describe_frames_with_qwen(frames: list, qwen_client, workdir: str,
                               control=None) -> dict:
     """Generate actual Qwen visual observations for sampled frames.
 
-    Calls the Qwen client on each sampled frame to get a real visual
-    description — never empty descriptions. Returns a dict mapping
-    timestamp_s -> description string.
+    Reuse the configured perception batch cap and SIGNAL's running-model context
+    check. Failed or missing frames stay empty so the quality gate fails closed.
 
     Research-side only: no model downloads, no production changes.
     """
     import base64
 
-    descriptions = {}
-    for frame in frames:
+    from . import config
+    from signal_studio.structured import validate
+
+    descriptions = {frame.timestamp_s: "" for frame in frames}
+    pending = list(frames)
+    while pending:
+        if control is not None:
+            control.gate()
+        size = min(len(pending), config.BUDGETS["perception_batch_frames"])
         try:
-            frame_path = Path(frame.frame_path)
-            if not frame_path.is_file():
-                continue
-            image_b64 = base64.b64encode(frame_path.read_bytes()).decode("utf-8")
-            messages = [{
-                "role": "user",
-                "content": [
-                    {"type": "text",
-                     "text": "Describe only what is visibly present in this game frame. "
-                             "Mention menus, text, characters and action if visible. "
-                             "Do not guess events, achievements, reactions or outcomes. Be brief."},
-                    {"type": "image_url",
-                     "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"}},
-                ],
-            }]
-            response = qwen_client.request(messages, max_tokens=85)
-            if isinstance(response, str):
-                text = response.strip()
-            else:
-                text = (response.get("content") or "").strip()
-            descriptions[frame.timestamp_s] = text[:1800] if text else ""
-        except Exception:
-            descriptions[frame.timestamp_s] = ""
+            while True:
+                chunk = pending[:size]
+                content = [{"type": "text", "text":
+                    "Describe only what is visibly present in EACH supplied game frame, "
+                    "in at most 25 words per frame. Mention menus, text, characters or action "
+                    "only if visible. Do not infer events, achievements, reactions or outcomes. "
+                    "Return one JSON frames entry per frame_id with status ok and description. "
+                    "If a frame cannot be described, use status failed and an empty description."}]
+                for i, frame in enumerate(chunk):
+                    content.extend([
+                        {"type": "text", "text": f"frame_id={i}, source_seconds={frame.timestamp_s}"},
+                        {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," +
+                            base64.b64encode(Path(frame.frame_path).read_bytes()).decode("ascii")}},
+                    ])
+                messages = [{"role": "user", "content": content}]
+                tokens = min(config.BUDGETS["perception_max_tokens"], 100 * size + 100)
+                if not hasattr(qwen_client, "fits"):
+                    if size > 1:
+                        size = 1
+                        continue
+                    break
+                if qwen_client.fits(messages, tokens):
+                    break
+                if size == 1:
+                    raise ValueError("Single visual frame exceeds model context budget")
+                size = max(1, size // 2)
+            schema = {"type": "object", "properties": {"frames": {
+                "type": "array", "minItems": size, "maxItems": size, "items": {
+                    "type": "object", "properties": {
+                        "frame_id": {"type": "integer", "minimum": 0, "maximum": size - 1},
+                        "status": {"type": "string", "enum": ["ok", "failed"]},
+                        "description": {"type": "string", "maxLength": 400}},
+                    "required": ["frame_id", "status", "description"], "additionalProperties": False}}},
+                "required": ["frames"], "additionalProperties": False}
+            response = qwen_client.request(messages, max_tokens=tokens, schema=schema)
+            raw = response if isinstance(response, str) else response.get("content", "")
+            result = validate(json.loads(raw), schema)
+            if sorted(item["frame_id"] for item in result["frames"]) != list(range(size)):
+                raise ValueError("Visual response omitted or duplicated frame IDs")
+            for item in result["frames"]:
+                if item["status"] == "ok":
+                    descriptions[chunk[item["frame_id"]].timestamp_s] = item["description"].strip()
+        except Exception as exc:
+            if control is not None:
+                control.status(f"Visual description batch failed: {type(exc).__name__}")
+        pending = pending[size:]
+        if control is not None:
+            control.gate()
     return descriptions
 
 
@@ -479,6 +510,7 @@ def build_evidence_from_segments(segments: list[dict], source_identity: str,
                 "scale": "256:144",
                 "source_frame": True,
                 "actual_timestamp": True,
+                "description_status": "complete" if text.strip() else "failed",
             },
             "provenance": provenance,
         })
@@ -540,7 +572,8 @@ def extract_all_evidence(video_path: str, source_identity: str,
     if qwen_client is not None and frames:
         descriptions = describe_frames_with_qwen(frames, qwen_client, workdir, control=control)
         if control is not None:
-            control.status(f"Qwen visual descriptions: {len(descriptions)} frames described")
+            complete = sum(bool(text.strip()) for text in descriptions.values())
+            control.status(f"Qwen visual descriptions: {complete}/{len(frames)} frames described")
 
     # Audio extraction (Vidify audio_extract)
     audio_path = os.path.join(workdir, "audio.wav")

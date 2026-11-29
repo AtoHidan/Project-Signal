@@ -25,7 +25,8 @@ from research.phase4_benchmark import evidence_validation as ev_val
 from research.phase4_benchmark.store import Store
 from research.phase4_benchmark import cache_cleanup
 from signal_studio.intelligence import open_model
-from signal_studio.hardware import choose_backend
+from signal_studio.hardware import choose_backend, discover, GpuCounters
+import psutil
 
 
 class SmokeControl:
@@ -105,10 +106,21 @@ def main():
         "system_temp_preserved": False,
         "elapsed_s": 0.0,
         "errors": [],
+        "hardware": {},
     }
 
     start = time.monotonic()
     qwen_client = None
+
+    # Hardware discovery
+    try:
+        results["hardware"] = discover()
+        print(f"Hardware: {results['hardware']['cpu_logical']} CPU cores, "
+              f"{results['hardware']['ram_total_mb']//1024} GB RAM, "
+              f"{len([a for a in results['hardware']['adapters'] if not a['software']])} GPU adapter(s)")
+    except Exception as e:
+        results["errors"].append(f"Hardware discovery failed: {e}")
+        print(f"Hardware discovery ERROR: {e}")
 
     try:
         # --- 1. FFmpeg / probe availability ---
@@ -142,7 +154,7 @@ def main():
         # --- 3. Qwen model open (hardware check) ---
         try:
             backend, reason = choose_backend(
-                Path(os.path.expandvars(config.PERC_MODEL)).parent,
+                Path(os.path.expandvars(config.PERC_MODEL)).parent.parent,
                 "Auto", "llama-vulkan", 10000
             )
             results["vulkan_backend"] = "vulkan" in backend.lower()
@@ -168,19 +180,26 @@ def main():
         workdir = tmpdir / "extract"
         workdir.mkdir(parents=True, exist_ok=True)
         try:
-            extract_result = ev.extract_all_evidence(
-                source, source,
-                fps=0.5,  # one frame every 2s -> 15 frames for 30s segment (CPU-friendly)
-                scale=config.CACHE_HASH_PARAMS["scale"],
-                scene_threshold=config.CACHE_HASH_PARAMS["scene_threshold"],
-                sample_rate=config.CACHE_HASH_PARAMS["sample_rate"],
-                channels=config.CACHE_HASH_PARAMS["channels"],
-                workdir=str(workdir),
-                qwen_client=qwen_client,
-                control=control,
-                start_time=0.0,
-                duration=30.0,
-            )
+            gpu = GpuCounters()
+            gpu_before = gpu.sample() if gpu.query else {}
+            with qwen_client:
+                extract_result = ev.extract_all_evidence(
+                    source, source,
+                    fps=0.5,  # one frame every 2s -> 15 frames for 30s segment (CPU-friendly)
+                    scale=config.CACHE_HASH_PARAMS["scale"],
+                    scene_threshold=config.CACHE_HASH_PARAMS["scene_threshold"],
+                    sample_rate=config.CACHE_HASH_PARAMS["sample_rate"],
+                    channels=config.CACHE_HASH_PARAMS["channels"],
+                    workdir=str(workdir),
+                    qwen_client=qwen_client,
+                    control=control,
+                    start_time=0.0,
+                    duration=30.0,
+                )
+            gpu_after = gpu.sample() if gpu.query else {}
+            gpu.close()
+            results["gpu_before"] = gpu_before
+            results["gpu_after"] = gpu_after
             results["frames_sampled"] = len(extract_result.get("frames", []))
             results["scene_cuts_detected"] = len(extract_result.get("cuts", []))
             results["audio_rms_samples"] = len(extract_result.get("audio_rms", []))
@@ -322,6 +341,24 @@ def main():
     print("SMOKE TEST RESULTS")
     print("=" * 60)
     print(json.dumps(results, indent=2))
+
+    # Hardware / safety headroom summary
+    hw = results.get("hardware", {})
+    non_sw_adapters = [a for a in hw.get("adapters", []) if not a["software"]]
+    total_vram_mb = max((a["dedicated_mb"] for a in non_sw_adapters), default=0)
+    gpu_after = results.get("gpu_after", {})
+    gpu_before = results.get("gpu_before", {})
+    print(f"\nHARDWARE / SAFETY HEADROOM:")
+    print(f"  CPU logical: {hw.get('cpu_logical', 'N/A')}, RAM total: {hw.get('ram_total_mb', 0)//1024} GB, "
+          f"RAM available: {hw.get('ram_available_mb', 0)//1024} GB")
+    print(f"  GPU adapter(s): {[a['name'] for a in non_sw_adapters]}, total VRAM: {total_vram_mb} MB")
+    if gpu_after.get("available"):
+        print(f"  Process VRAM: {gpu_after.get('process_dedicated_mb', 0):.1f} MB "
+              f"(before: {gpu_before.get('process_dedicated_mb', 0):.1f} MB)")
+        print(f"  GPU engine: {gpu_after.get('process_gpu_engine_percent', 0):.1f}%")
+        free_vram = total_vram_mb - gpu_after.get('adapter_dedicated_mb', 0)
+        print(f"  VRAM headroom: {free_vram:.0f} MB free")
+    print(f"  Vulkan backend: {results['vulkan_backend']}")
 
     # Assertions
     failures = []

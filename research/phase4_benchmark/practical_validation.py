@@ -457,8 +457,21 @@ def run_autonomous_validation(
                 )
             control.status("Cache invalid or legacy-defective: running fresh evidence extraction")
 
-            # Phase B: Runtime frame sampling + scene segmentation + audio extraction
-            # (Vidify-reused). All timestamps are ACTUAL source timestamps.
+        # Model must be entered before evidence extraction so that
+        # qwen_client.fits()/request() work (they require self.current set by __enter__).
+        if model is None:
+            model = GptOssClient(dest)
+        # Use model's context manager only if it supports it (ResilientModel does;
+        # FakeModel and other test doubles do not).
+        model_ctx = model if (
+            model is not None
+            and hasattr(model, "__enter__")
+            and hasattr(model, "__exit__")
+        ) else _nullcontext(model)
+
+        # Phase B: Runtime frame sampling + scene segmentation + audio extraction
+        # (Vidify-reused). All timestamps are ACTUAL source timestamps.
+        with model_ctx:
             extract_result = ev_extract.extract_all_evidence(
                 source, source,
                 fps=config.CACHE_HASH_PARAMS["fps"],
@@ -485,11 +498,6 @@ def run_autonomous_validation(
                     extraction_config=row["extraction_config"],
                     provenance=row["provenance"],
                 )
-            # Mark cache valid for this pipeline version + config hash
-            store.mark_cache_valid(
-                source, config.PIPELINE_VERSION,
-                config.cache_config_hash(),
-            )
             if extract_result["evidence_rows"]:
                 control.status(
                     f"Fresh evidence extraction: {len(extract_result['evidence_rows'])} new rows "
@@ -514,6 +522,7 @@ def run_autonomous_validation(
         # Phase C: Gameplay-first evidence quality validation — block before
         # Cutpoint candidate selection if evidence is insufficient.
         # NO runtime bypass: invalid evidence always raises.
+        store.mark_cache_invalid(source, config.PIPELINE_VERSION, config.cache_config_hash())
         validation = ev_validate.validate_evidence_quality(
             evidence_rows,
             duration=evidence_dict.get("duration", 0.0),
@@ -537,6 +546,7 @@ def run_autonomous_validation(
         )
         if not validation.valid:
             raise RuntimeError(f"Evidence quality validation failed: {validation.reason}")
+        store.mark_cache_valid(source, config.PIPELINE_VERSION, config.cache_config_hash())
         control.status(f"Evidence quality validated: {validation.reason}")
 
         # ---- 4. Build M2.2/M2.3/M3.2 guidance (assists model; model decides) ----
@@ -571,12 +581,7 @@ def run_autonomous_validation(
         # ---- 6. Model-driven creative judgment via orchestrator.run_creative ----
         safety.set_phase("creative")
         control.status("Running model-driven creative reasoning (run_creative)")
-        if model is None:
-            model = GptOssClient(dest)
-            own_model = True
-        else:
-            own_model = False
-
+        # Model already entered above for evidence extraction; reuse same context.
         # Scope the creative objective to the candidate range so the model knows
         # which segment to edit.
         ranged_objective = (
@@ -585,17 +590,17 @@ def run_autonomous_validation(
             f"this range."
         )
 
-        with model if own_model else _nullcontext(model):
-            active_proc = getattr(model, "proc", None)
-            model_json, ok, raw = orchestrator.run_creative(
-                model, store, logger, evidence_text,
-                objective=ranged_objective,
-                profile_guidance=profile_guidance,
-                moment_guidance=moment_guidance,
-                edit_guidance=edit_guidance,
-                moments=ref_moments,
-                edits=ref_edits,
-            )
+        # Model already entered for evidence extraction; reuse context.
+        active_proc = getattr(model, "proc", None)
+        model_json, ok, raw = orchestrator.run_creative(
+            model, store, logger, evidence_text,
+            objective=ranged_objective,
+            profile_guidance=profile_guidance,
+            moment_guidance=moment_guidance,
+            edit_guidance=edit_guidance,
+            moments=ref_moments,
+            edits=ref_edits,
+        )
         control.status(f"Model creative judgment complete: parsed_ok={ok}")
 
         # ---- 6. Translator: model JSON -> candidate + options ----

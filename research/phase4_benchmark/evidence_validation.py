@@ -57,6 +57,7 @@ def validate_evidence_quality(evidence_rows: list[dict], duration: float,
     visual_timestamps = []
     audio_rms_timestamps = []
     cut_timestamps = []
+    failed_visual = 0
 
     for row in evidence_rows:
         modality = row.get("modality", "")
@@ -65,6 +66,15 @@ def validate_evidence_quality(evidence_rows: list[dict], duration: float,
         if ts is None:
             continue
         if modality == "visual" and kind in ("frame", "observation", "inference", "uncertainty"):
+            text = row.get("text")
+            extraction = row.get("extraction_config") or {}
+            if isinstance(extraction, str):
+                import json
+                extraction = json.loads(extraction)
+            status = extraction.get("description_status")
+            if not isinstance(text, str) or not text.strip() or status not in (None, "complete"):
+                failed_visual += 1
+                continue
             visual_timestamps.append(ts)
         elif modality == "audio" and kind == "rms":
             audio_rms_timestamps.append(ts)
@@ -96,6 +106,10 @@ def validate_evidence_quality(evidence_rows: list[dict], duration: float,
     # Evaluate thresholds (gameplay-first: all required)
     reasons = []
     valid = True
+
+    if failed_visual:
+        valid = False
+        reasons.append(f"empty or failed visual descriptions ({failed_visual})")
 
     if force_visual:
         if coverage_ratio < min_coverage_ratio:

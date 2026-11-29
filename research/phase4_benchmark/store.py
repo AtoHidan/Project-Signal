@@ -250,6 +250,11 @@ class Store:
         cache_key = f"cache_valid:{source_identity}:{pipeline_version}:{extraction_config_hash}"
         self.set_meta(cache_key, "1")
 
+    def mark_cache_invalid(self, source_identity, pipeline_version, extraction_config_hash):
+        """Invalidate the marker before revalidation, including formerly valid caches."""
+        cache_key = f"cache_valid:{source_identity}:{pipeline_version}:{extraction_config_hash}"
+        self.set_meta(cache_key, "0")
+
     def mark_legacy_defective(self, source_identity):
         """Permanently exclude a legacy defective cache from future benchmarks."""
         self.set_meta(f"legacy_defective:{source_identity}", "1")
