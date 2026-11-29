@@ -238,6 +238,49 @@ def _build_segments_for_render(store: Store, source_identity: str,
     return sorted(segments, key=lambda s: s["start"])
 
 
+def _parse_transcript_text(text: str) -> list[tuple[float, str]]:
+    """Parse JSON-encoded transcript text into (time, dialogue) pairs.
+
+    Handles:
+      - JSON array of objects: [{"frame": 10.0, "transcript": "..."}, ...]
+      - JSON array of strings: ["...", "..."]
+      - JSON object: {"frame_10.0": "...", ...}
+      - Plain text: falls back to (0.0, text)
+    """
+    if not text or not text.strip():
+        return []
+    stripped = text.strip()
+    try:
+        data = json.loads(stripped)
+    except (json.JSONDecodeError, ValueError):
+        return [(0.0, text)]
+
+    pairs = []
+    if isinstance(data, list):
+        for item in data:
+            if isinstance(item, dict):
+                t = item.get("transcript") or item.get("text") or ""
+                frame = item.get("frame", item.get("time", 0.0))
+                try:
+                    frame = float(frame)
+                except (TypeError, ValueError):
+                    frame = 0.0
+                pairs.append((frame, t))
+            elif isinstance(item, str):
+                pairs.append((0.0, item))
+    elif isinstance(data, dict):
+        for key, val in data.items():
+            if isinstance(val, str):
+                try:
+                    frame = float(key.split("_")[-1]) if "_" in key else 0.0
+                except (TypeError, ValueError):
+                    frame = 0.0
+                pairs.append((frame, val))
+    else:
+        pairs.append((0.0, str(data)))
+    return pairs
+
+
 def _build_evidence_dict(store: Store, source_identity: str, info: dict) -> dict:
     """Build evidence dict for creative_selection from store rows.
 
@@ -263,12 +306,14 @@ def _build_evidence_dict(store: Store, source_identity: str, info: dict) -> dict
         conf = r.get("confidence", 0.5)
 
         if modality == "transcript":
-            segments.append({
-                "start": round(max(0.0, ts - 1.0), 3),
-                "end": round(ts + 2.0, 3),
-                "text": text,
-                "confidence": float(conf) if isinstance(conf, (int, float)) else 0.5,
-            })
+            for pair_ts, pair_text in _parse_transcript_text(text):
+                seg_ts = pair_ts if pair_ts > 0 else ts
+                segments.append({
+                    "start": round(max(0.0, seg_ts - 1.0), 3),
+                    "end": round(seg_ts + 2.0, 3),
+                    "text": pair_text,
+                    "confidence": float(conf) if isinstance(conf, (int, float)) else 0.5,
+                })
         elif modality == "audio":
             audio_rms.append({
                 "time": round(ts, 3),
