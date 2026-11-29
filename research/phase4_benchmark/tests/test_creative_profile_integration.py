@@ -9,6 +9,7 @@ import json
 
 from research.phase4_benchmark import orchestrator
 from research.phase4_benchmark import creative_profile
+from research.phase4_benchmark import translator
 from research.phase4_benchmark.store import Store
 from fakes import FakeModel
 
@@ -128,4 +129,53 @@ def test_run_creative_without_profile_guidance_still_works(tmp_path):
     model = FakeModel([good])
     parsed, ok, raw = orchestrator.run_creative(model, store, None, "EVIDENCE")
     assert ok is True
+    store.close()
+
+
+def test_runtime_caller_integration_loads_profile_builds_guidance(tmp_path):
+    """Demonstrates the actual runtime caller pattern: load profile -> select
+    techniques by mode -> build guidance -> call run_creative -> guidance present
+    in the prompt and evidence remains bounded."""
+    store = Store(tmp_path / "s.sqlite")
+    good = json.dumps({"concept": "c", "kind": "general", "spans": []})
+    model = FakeModel([good])
+    profile = creative_profile.load_profile()
+    assert profile["schema"] == "signal.creative_profile/v1"
+    ids = creative_profile.techniques_for_mode(profile, "comedy")
+    assert ids == profile["comedy_profile"]["primary_techniques"]
+    guidance = creative_profile.build_guidance(profile, ids, "comedy",
+                                               footage_context={"dialogue_density": 0.8})
+    assert "flexible guidance, not rigid rules" in guidance
+    orchestrator.run_creative(model, store, None, "EVIDENCE TEXT",
+                              profile_guidance=guidance)
+    prompt = model.last_messages[-1]["content"]
+    assert "flexible guidance, not rigid rules" in prompt
+    assert "EVIDENCE TEXT" in prompt
+    assert "source='learned'" in prompt
+    store.close()
+
+
+def test_end_to_end_provenance_preserved_through_translator(tmp_path):
+    """Demonstrates end-to-end provenance: run_creative model_evidence
+    (applied_profile / applied_foundations) flows through translate() into
+    candidate.plan.model_evidence unchanged."""
+    store = Store(tmp_path / "s.sqlite")
+    good = json.dumps({
+        "concept": "c", "kind": "general",
+        "spans": [{"start": 10.0, "end": 20.0, "speed": 1.0, "replay": False,
+                   "freeze": 0.0, "zoom": 1.0, "reason": "buildup"}],
+        "model_evidence": {"applied_profile": "signal.creative_profile/v1",
+                           "applied_foundations": ["comedic_timing", "pacing"],
+                           "source": "learned"},
+    })
+    model = FakeModel([good])
+    parsed, ok, raw = orchestrator.run_creative(model, store, None, "EVIDENCE")
+    assert ok is True
+    # translate() preserves model_evidence into candidate.plan
+    cand, opts, t_ok, conflicts = translator.translate(parsed, 0.0, 522.0, store)
+    assert t_ok is True
+    me = cand["plan"]["model_evidence"]
+    assert me["applied_profile"] == "signal.creative_profile/v1"
+    assert me["applied_foundations"] == ["comedic_timing", "pacing"]
+    assert me["source"] == "learned"
     store.close()

@@ -229,15 +229,27 @@ def run_creative(model, store, logger, evidence_text, objective=None, output_con
     objective = objective or CREATIVE_OBJECTIVE
     output_contract = output_contract or OUTPUT_CONTRACT
     tb = evidence_token_budget(config.BUDGETS)
+    guidance = None
+    gm = None
+    if profile_guidance:
+        # Reserve part of the evidence token budget for the profile guidance so
+        # the combined prompt stays within ctx. Guidance is bounded first;
+        # evidence receives the remainder.
+        g_est = _est_tokens(profile_guidance) + 1
+        guidance_budget = max(128, min(g_est, tb // 4))
+        guidance, gm = _bound_text(profile_guidance, guidance_budget)
+        tb = tb - guidance_budget
     if evidence_text is None:
         evidence_text, em = build_evidence_text_bounded(store, tb)
     else:
         evidence_text, em = _bound_text(evidence_text, tb)
     if logger:
         logger.log("evidence_bounded", actor="engineering", stage="creative", **em)
+        if gm:
+            logger.log("profile_guidance_bounded", actor="engineering", stage="creative", **gm)
     parts = [objective, output_contract]
-    if profile_guidance:
-        parts.append(profile_guidance)
+    if guidance:
+        parts.append(guidance)
     parts.append(f"EVIDENCE:\n{evidence_text}")
     msgs = [{"role": "system", "content": "You are a creative-reasoning analyst. You reason ONLY over provided grounded evidence."},
             {"role": "user", "content": "\n\n".join(parts)}]
