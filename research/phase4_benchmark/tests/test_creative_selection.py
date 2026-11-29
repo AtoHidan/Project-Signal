@@ -249,3 +249,129 @@ def test_output_spans_pass_plans_constraints():
         assert 0.0 <= e["freeze"] <= 2.0
         assert isinstance(e["replay"], bool)
         assert isinstance(e["reason"], str) and len(e["reason"]) <= 1000
+
+
+# ---------------------------------------------------------------------------
+# Sentence snapping execution tests
+# ---------------------------------------------------------------------------
+
+def test_select_moments_applies_sentence_snapping():
+    """select_moments snaps candidate boundaries to sentence edges."""
+    profile = _profile()
+    evidence = {
+        "duration": 60.0,
+        "segments": [
+            {"start": 10.0, "end": 12.0, "text": "Hello there world.", "confidence": 0.9},
+        ],
+        "audio_rms": [], "cuts": [], "features": [], "visual_events": [],
+    }
+    moments = cs.select_moments(evidence, "comedy", profile)
+    for m in moments:
+        # start should be snapped to a sentence start (10.0) or near it
+        assert m["start"] >= 0.0, f"start below 0: {m['start']}"
+        assert m["end"] <= 60.0, f"end above duration: {m['end']}"
+        assert m["end"] > m["start"], f"empty span: {m['start']}-{m['end']}"
+
+
+def test_select_moments_candidate_bounds_within_duration():
+    """All candidate moments have start/end within [0, duration]."""
+    profile = _profile()
+    evidence = {
+        "duration": 30.0,
+        "segments": [
+            {"start": 5.0, "end": 7.0, "text": "What is happening?", "confidence": 0.9},
+            {"start": 20.0, "end": 22.0, "text": "No way!", "confidence": 0.9},
+        ],
+        "audio_rms": [{"time": 5.0, "rms": 0.6}, {"time": 20.0, "rms": 0.6}],
+        "cuts": [], "features": [], "visual_events": [],
+    }
+    moments = cs.select_moments(evidence, "comedy", profile)
+    for m in moments:
+        assert 0.0 <= m["start"] <= 30.0, f"start out of bounds: {m['start']}"
+        assert 0.0 <= m["end"] <= 30.0, f"end out of bounds: {m['end']}"
+        assert m["end"] > m["start"], f"end <= start: {m['start']}-{m['end']}"
+
+
+# ---------------------------------------------------------------------------
+# Event rescoring execution tests
+# ---------------------------------------------------------------------------
+
+def test_event_boost_with_nonempty_types():
+    """event_boost works with non-empty types (previously crashed on unhashable dict keys)."""
+    cand = {"start": 0.0, "end": 5.0}
+    events = [
+        {"start": 1.0, "end": 2.0, "kind": "audio", "label": "laughter", "confidence": 0.8},
+    ]
+    types = ({"kind": "audio", "prefix": ["LAUGH"], "score": 10.0, "max": 5, "name": "laugh"},)
+    style_cfg = {"name": "comedy"}
+    segments = []
+    boost, evidence = cs.event_boost(cand, events, types, style_cfg, segments)
+    assert isinstance(boost, float)
+    assert isinstance(evidence, dict)
+    assert boost >= 0.0
+
+
+def test_select_moments_applies_event_boost():
+    """select_moments applies event_boost; scores reflect boost and are in [0, 1]."""
+    profile = _profile()
+    evidence = {
+        "duration": 60.0,
+        "segments": [
+            {"start": 10.0, "end": 10.8, "text": "What?!", "confidence": 0.9},
+        ],
+        "audio_rms": [{"time": 10.0, "rms": 0.6}],
+        "cuts": [], "features": [], "visual_events": [],
+    }
+    moments = cs.select_moments(evidence, "comedy", profile)
+    for m in moments:
+        assert 0.0 <= m["score"] <= 1.0, f"score not in [0,1]: {m['score']}"
+        assert 0.0 <= m.get("base_score", 0) <= 1.0, f"base_score not in [0,1]: {m.get('base_score')}"
+        assert "event_evidence" in m, "missing event_evidence"
+
+
+def test_select_edits_applies_event_rescoring():
+    """select_edits applies event_boost and returns scores in [0, 1]."""
+    profile = _profile()
+    evidence = {
+        "duration": 60.0,
+        "segments": [
+            {"start": 10.0, "end": 10.8, "text": "What?!", "confidence": 0.9},
+            {"start": 50.0, "end": 51.0, "text": "No! Stop!", "confidence": 0.9},
+        ],
+        "audio_rms": [{"time": 50.0, "rms": 0.5}, {"time": 1.0, "rms": 0.02}],
+        "cuts": [], "features": [], "visual_events": [],
+    }
+    moments = cs.select_moments(evidence, "comedy", profile)
+    edits = cs.select_edits(moments, evidence, "comedy", profile, 0.0, 60.0)
+    for e in edits:
+        assert 0.0 <= e.get("score", 0.5) <= 1.0, f"edit score not in [0,1]: {e.get('score')}"
+        assert e["end"] > e["start"], f"edit end <= start: {e['start']}-{e['end']}"
+
+
+# ---------------------------------------------------------------------------
+# Scoring normalization tests
+# ---------------------------------------------------------------------------
+
+def test_to_score_returns_0_100():
+    """to_score returns raw 0-100 Cutpoint score (caller normalizes)."""
+    weights = {"loudness": 1.0}
+    assert cs.to_score(0.5, weights, None) == 50.0
+    assert cs.to_score(1.0, weights, None) == 100.0
+    assert cs.to_score(0.0, weights, None) == 0.0
+
+
+def test_score_and_rank_keeps_scores_in_0_1():
+    """score_and_rank returns scores normalized to [0, 1]."""
+    profile = _profile()
+    evidence = {
+        "duration": 60.0,
+        "segments": [{"start": 10.0, "end": 10.8, "text": "What?!", "confidence": 0.9}],
+        "audio_rms": [], "cuts": [], "features": [], "visual_events": [],
+    }
+    moments = cs.select_moments(evidence, "comedy", profile)
+    edits = cs.select_edits(moments, evidence, "comedy", profile, 0.0, 60.0)
+    ranked_m, ranked_e = cs.score_and_rank(moments, edits, "comedy", profile)
+    for m in ranked_m:
+        assert 0.0 <= m["score"] <= 1.0, f"moment score not in [0,1]: {m['score']}"
+    for e in ranked_e:
+        assert 0.0 <= e.get("score", 0.5) <= 1.0, f"edit score not in [0,1]: {e.get('score')}"

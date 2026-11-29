@@ -445,7 +445,7 @@ def event_boost(cand: dict, events: list[dict], types: tuple,
     worth = {}
 
     names = (style_cfg.get("name", "general"),) if isinstance(style_cfg.get("name"), str) else tuple(style_cfg.get("name", ["general"]))
-    scored = {t: t for t in types if t.get("score") is not None}
+    scored = {t.get("name", f"type_{i}"): t for i, t in enumerate(types) if t.get("score") is not None}
 
     for e in events:
         if e["end"] < a or e["start"] > b:
@@ -496,19 +496,86 @@ def first_match(types: tuple, e: dict):
 
 
 # ---------------------------------------------------------------------------
-# SIGNAL-side adapter: Cutpoint-style selection -> SIGNAL plan format
+# Event building from evidence (for event_boost rescoring)
 # ---------------------------------------------------------------------------
+
+def _build_events(evidence) -> list[dict]:
+    """Build event dicts from evidence for event_boost rescoring.
+
+    Converts audio_rms surges, dialogue segments, visual events, and cuts
+    into the event format expected by event_boost: {start, end, kind, label,
+    confidence}.
+    """
+    events = []
+    audio = _audio_rms(evidence)
+    for a in audio:
+        rms = a.get("rms")
+        if rms is None:
+            continue
+        label = "laughter" if rms > 0.5 else ("sound_design" if rms > 0.3 else "ambient")
+        events.append({
+            "start": max(0.0, a["time"] - 0.2),
+            "end": a["time"] + 0.2,
+            "kind": "audio",
+            "label": label,
+            "confidence": min(1.0, abs(rms)),
+        })
+    for seg in _dialogue(evidence):
+        events.append({
+            "start": seg["start"],
+            "end": seg["end"],
+            "kind": "text",
+            "label": "dialogue",
+            "type": "dialogue",
+            "confidence": seg.get("confidence", 0.5),
+        })
+    for v in _visual_events(evidence):
+        events.append({
+            "start": max(0.0, v["timestamp"] - 0.2),
+            "end": v["timestamp"] + 0.2,
+            "kind": "visual",
+            "label": v.get("description", "visual_event"),
+            "confidence": v.get("confidence", 0.5),
+        })
+    for c in _cuts(evidence):
+        events.append({
+            "start": c["start"],
+            "end": c["end"],
+            "kind": "visual",
+            "label": "cut",
+            "confidence": 0.7,
+        })
+    return events
+
+
+def _build_event_types(profile, editing_mode) -> tuple:
+    """Build event type definitions for event_boost matching.
+
+    Returns a tuple of type dicts with kind, prefix/contains matchers, score,
+    max, and name -- used by event_boost to score matched events.
+    """
+    mode_cfg = _mode_config(profile, editing_mode)
+    types = []
+    # Audio event types
+    types.append({"kind": "audio", "prefix": ("LAUGH",), "score": 8.0, "max": 4, "name": "laughter"})
+    types.append({"kind": "audio", "prefix": ("SOUND", "TRANSITION"), "score": 5.0, "max": 4, "name": "sound_design"})
+    # Text/dialogue types
+    types.append({"kind": "text", "contains": ("DIALOGUE",), "score": 3.0, "max": 6, "name": "dialogue"})
+    # Visual/cut types
+    types.append({"kind": "visual", "contains": ("CUT",), "score": 4.0, "max": 6, "name": "cut"})
+    types.append({"kind": "visual", "contains": ("VISUAL",), "score": 3.0, "max": 4, "name": "visual_event"})
+    return tuple(types)
 
 def select_moments(evidence, editing_mode, profile, max_moments=8, model_selected=None):
     """Cutpoint-adapted moment selection (source='engineered').
 
     Builds feature grids on a 0.1s grid, combines with style weights,
-    peak-picks into windows, snaps to sentence boundaries, scores 0-100.
+    peak-picks into windows, snaps to sentence boundaries, applies event
+    rescoring, and normalizes scores to 0-1.
 
     Returns candidate moment dicts compatible with moment_selection.moment
-    format: start, end, type, score, evidence_ids, reason, source, technique,
-    context_refs. Candidates are NOT re-scored here; the caller's select_moments
-    applies profile-based scoring.
+    format: start, end, type, score, base_score, evidence_ids, reason, source,
+    technique, context_refs, event_evidence.
     """
     profile = profile or {}
     editing_modes = profile.get("editing_modes", {})
@@ -533,19 +600,38 @@ def select_moments(evidence, editing_mode, profile, max_moments=8, model_selecte
     duration = evidence.get("duration", 0.0)
     windows = _pick_windows(combined, weights, duration, max_moments, editing_mode)
 
-    # Build moments
+    # Build events and types for event-based rescoring
+    events = _build_events(evidence)
+    etypes = _build_event_types(profile, editing_mode)
+    style_cfg = _get_style_config(weights)
+    segments = _dialogue(evidence)
+
+    # Build moments: snap to sentences, apply event rescoring, normalize score
     moments = []
     for w in windows:
+        cand = {"start": w["start"], "end": w["end"]}
+        snap_to_sentences(cand, segments, duration, style_cfg)
+
+        # Event-based rescoring (Cutpoint event_boost)
+        boost, ev = event_boost(cand, events, etypes, style_cfg, segments)
+
+        # Base score from peak (0-100), normalize to 0-1, add capped boost
+        base = to_score(w["peak"], weights, None) / 100.0
+        boost_norm = min(boost / 100.0, 0.3)
+        score = min(1.0, base + boost_norm)
+
         moments.append({
-            "start": w["start"],
-            "end": w["end"],
+            "start": round(cand["start"], 3),
+            "end": round(cand["end"], 3),
             "type": "payoff",
-            "base_score": to_score(w["peak"], weights, None),
+            "base_score": round(base, 4),
+            "score": round(score, 4),
             "evidence_ids": [f"window_{w['start']}_{w['end']}"],
-            "reason": f"Cutpoint moment: peak score {w['peak']:.2f}",
+            "reason": f"Cutpoint moment: peak score {w['peak']:.2f}, boost +{boost:.1f}",
             "source": "engineered",
             "technique": "cutpoint_moment_selection",
             "context_refs": [],
+            "event_evidence": ev,
         })
 
     return moments
@@ -557,13 +643,25 @@ def select_edits(moments, evidence, editing_mode, profile, candidate_start, cand
 
     Converts moments to edit dicts compatible with editing_decisions format:
     start, end, type, speed, replay, freeze, zoom, focus_x, audio_intent,
-    effects, reason, source, technique, context_refs.
+    effects, reason, source, technique, context_refs. Applies event-based
+    rescoring (event_boost) to each edit.
     """
+    profile = profile or {}
+    editing_modes = profile.get("editing_modes", {})
+    mode_cfg = editing_modes.get(editing_mode, {})
+    style_cfg = _get_style_config({})
+    events = _build_events(evidence)
+    etypes = _build_event_types(profile, editing_mode)
+    segments = _dialogue(evidence)
+
     edits = []
     for m in moments:
+        cand = {"start": m["start"], "end": m["end"]}
+        # Event-based rescoring for the edit
+        boost, _ev = event_boost(cand, events, etypes, style_cfg, segments)
         edits.append({
-            "start": round(max(candidate_start, m["start"]), 3),
-            "end": round(min(candidate_end, m["end"]), 3),
+            "start": round(max(candidate_start, cand["start"]), 3),
+            "end": round(min(candidate_end, cand["end"]), 3),
             "type": "cut",
             "speed": 1.0,
             "replay": False,
@@ -574,8 +672,9 @@ def select_edits(moments, evidence, editing_mode, profile, candidate_start, cand
             "effects": ["transition"],
             "reason": m.get("reason", ""),
             "source": "engineered",
-            "technique": m.get("technique", "cut_on_absurdity"),
+            "technique": m.get("technique", "cutpoint_moment_selection"),
             "context_refs": [],
+            "score": min(1.0, m.get("score", 0.5) + min(boost / 100.0, 0.3)),
         })
     return edits
 
@@ -592,14 +691,13 @@ def build_guidance(profile, editing_mode):
         "The model may accept or veto any candidate."
     )
     lines.append("")
-    lines.append("E1 cut-on-absurdity: cut at start AND end of short absurdist segments (<3.0s).")
-    lines.append("E2 chaos-cutting: during RMS/audio surges + emotional dialogue, cut at audio peaks.")
-    lines.append("E3 frame-establish-before-setup: no cut during a setup line that follows a cut by <1s.")
-    lines.append("E4 dialogue-led-pacing: during Q&A back-and-forth (gap <1s), suppress cuts; let banter play.")
-    lines.append("E5 reaction-window: after a confusion line, preserve the gap; cut only at punchline start.")
-    lines.append("E6 cut-density-escalation: toward a repeated-frame payoff, increase cut density.")
-    lines.append("E7 silence-buffer-after-violation: after a format violation (ad/cold open), ensure >=1s silence gap.")
-    lines.append("E8 emotional-release-into-absurdity: after a shout/exclamation, cut at the absurdist segment start.")
+    lines.append("CUTPOINT ENGINEERED MECHANISMS (genuine upstream algorithms):")
+    lines.append("  build_feature_grids: 0.1s grid of loudness, speech, laughter, scene, continuity signals.")
+    lines.append("  combine_grids: weighted sum of feature grids into a single excitement curve.")
+    lines.append("  _pick_windows: peak-window selection above floor thresholds, merged by overlap.")
+    lines.append("  snap_to_sentences: window boundaries snapped to sentence edges / longest pauses.")
+    lines.append("  event_boost: additive boost for laughter, audio surges, dialogue overlapping a candidate.")
+    lines.append("  to_score: peak scoring normalized to 0-100 against available weight divisor.")
     lines.append("")
     lines.append("Do NOT hardcode jokes or timestamps; use aggregate parameter ranges only.")
     return "\n".join(lines)
@@ -609,40 +707,44 @@ def build_guidance(profile, editing_mode):
 # Scoring (flexible profile guidance, not rigid rules)
 # ---------------------------------------------------------------------------
 
-def _score_reference_moment(moment, editing_mode, profile):
-    """Score a reference-mechanism moment using flexible profile guidance."""
-    base = moment.get("base_score", 0.6)
-    score = base
+def _score_reference_factor(moment, editing_mode, profile):
+    """Profile-based multiplicative adjustment factor (default 1.0).
+
+    Applied on top of the existing score (which already includes Cutpoint
+    base score and event boost). Returns a factor, not an absolute score.
+    """
+    base = moment.get("base_score", 0.5)
 
     mode_cfg = _mode_config(profile, editing_mode)
     cut_rate = mode_cfg.get("cut_rate_per_min", [3, 6])
     cut_rate_hi = cut_rate[1] if isinstance(cut_rate, list) else 6
 
-    if editing_mode == "comedy" and moment["type"] in ("payoff", "narrative_significance"):
-        score *= 1.1
-    if editing_mode == "frag_montage" and moment["type"] == "payoff":
-        score *= 1.1
-    if cut_rate_hi >= 10 and moment["type"] == "payoff":
-        score *= 1.05
+    factor = 1.0
 
-    return min(score, 1.0)
+    if editing_mode == "comedy" and moment["type"] in ("payoff", "narrative_significance"):
+        factor *= 1.1
+    if editing_mode == "frag_montage" and moment["type"] == "payoff":
+        factor *= 1.1
+    if cut_rate_hi >= 10 and moment["type"] == "payoff":
+        factor *= 1.05
+
+    return factor
 
 
 def score_and_rank(moments, edits, editing_mode, profile, max_moments=8, max_edits=8):
     """Score reference moments/edits, merge with any existing lists, rank.
+
+    Applies profile-based multiplicative adjustments on top of existing
+    scores (which already include Cutpoint base score and event boost).
+    Normalizes to [0, 1].
 
     Returns (ranked_moments, ranked_edits).
     """
     profile = profile or {}
     for m in moments:
         if m.get("source") != "ai":
-            weights = {}
-            for k, v in profile.get("editing_modes", {}).get(editing_mode, {}).items():
-                if isinstance(v, (int, float)):
-                    weights[k] = float(v)
-            if not weights:
-                weights = {"loudness": 1.0, "speech": 1.0, "laughter": 1.0, "scene": 1.0, "continuity": 1.0}
-            m["score"] = _score_reference_moment(m, editing_mode, profile)
+            factor = _score_reference_factor(m, editing_mode, profile)
+            m["score"] = min(1.0, max(0.0, m.get("score", 0.5) * factor))
     moments.sort(key=lambda m: (-m.get("score", 0), m["start"]))
     edits.sort(key=lambda e: (-e.get("score", 0), e["start"]))
     return moments[:max_moments], edits[:max_edits]

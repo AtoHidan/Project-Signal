@@ -48,8 +48,8 @@ def test_build_edit_guidance_uses_creative_selection():
     profile = _profile()
     text = sel_mech.build_guidance(profile, "comedy")
     assert "flexible, not rigid" in text
-    assert "cut-on-absurdity" in text
-    assert "emotional-release-into-absurdity" in text
+    assert "build_feature_grids" in text
+    assert "event_boost" in text
     assert "accept or veto" in text
 
 
