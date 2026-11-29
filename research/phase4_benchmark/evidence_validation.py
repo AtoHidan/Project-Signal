@@ -1,6 +1,6 @@
 # Vidify (Apache-2.0) — adapted from shepnerd/vidify
 # Original: agent/extensions/skills/content_sufficiency.py
-# Copyright [year] Vidify Authors
+# Copyright 2026 Vidify Authors
 # Licensed under Apache License 2.0
 """
 Gameplay-first evidence quality validation for SIGNAL's Vidify-based pipeline.

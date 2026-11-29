@@ -243,7 +243,6 @@ class Store:
             return cached == "1"
 
         # No valid cache entry exists yet
-        self.set_meta(cache_key, "0")
         return False
 
     def mark_cache_valid(self, source_identity, pipeline_version, extraction_config_hash):

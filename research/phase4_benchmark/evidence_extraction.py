@@ -2,7 +2,7 @@
 # Original: agent/core/segment.py, agent/extensions/skills/frame_sampler.py,
 #           agent/extensions/skills/audio_extract.py, agent/core/parallel.py,
 #           agent/core/skill_guard.py, agent/core/retry.py
-# Copyright [year] Vidify Authors
+# Copyright 2026 Vidify Authors
 # Licensed under Apache License 2.0
 """
 Evidence extraction for SIGNAL's Vidify-based pipeline upgrade.

@@ -1,6 +1,6 @@
 # Vidify (Apache-2.0) — adapted from shepnerd/vidify
 # Original: agent/core/parallel.py (cleanup patterns), agent/core/skill_guard.py
-# Copyright [year] Vidify Authors
+# Copyright 2026 Vidify Authors
 # Licensed under Apache License 2.0
 """
 Post-render temporary cache cleanup for SIGNAL's Vidify-based pipeline.
