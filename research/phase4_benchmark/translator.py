@@ -38,8 +38,6 @@ def _features_for(model_json, spans, plan_zoom, focus_x):
         f["slow_motion"] = True
     if any(_num(s.get("zoom"), 1.0) > 1.0 for s in spans) or _num(plan_zoom, 1.0) > 1.0:
         f["dynamic_zoom"] = True
-    if any(_num(s.get("freeze"), 0.0) > 0 for s in spans):
-        f["freeze_frame"] = True
     if _num(focus_x, 0.5) != 0.5:
         f["motion_tracking"] = True
         f["intelligent_reframing"] = True
@@ -103,12 +101,10 @@ def translate(model_json, candidate_start, candidate_end, store=None, logger=Non
     # not weakened.
     for i, s in enumerate(spans):
         fz = _num(s.get("freeze"), 0.0)
-        a = _num(s.get("start"), None)
-        b = _num(s.get("end"), None)
-        if fz > 0 and a is not None and b is not None and b <= a + 0.1 - 1e-9:
-            conflict(f"spans[{i}]", {"start": a, "end": b, "freeze": fz}, None,
-                     "freeze span requires a valid source range (end>=start+0.1); "
-                     "source range NOT expanded and effect duration NOT invented", stage="translate")
+        if fz > 0:
+            conflict(f"spans[{i}]", {"freeze": fz}, None,
+                     "freeze frames are disabled by creative policy; "
+                     "freeze intent NOT preserved; not silently corrected", stage="translate")
             return None, None, False, conflicts
 
     kind = model_json.get("kind", "general")
@@ -166,10 +162,6 @@ def translate(model_json, candidate_start, candidate_end, store=None, logger=Non
         if z > 1.12:
             conflict("spans.zoom", z, 1.12, "zoom>1.12 out of range; clamped")
             s["zoom"] = 1.12; changed = True
-        fz = _num(s.get("freeze"), 0.0)
-        if fz > 2.0:
-            conflict("spans.freeze", fz, 2.0, "freeze>2s out of range; clamped")
-            s["freeze"] = 2.0; changed = True
     if plan_zoom > 1.12:
         conflict("zoom", plan_zoom, 1.12, "plan zoom>1.12 out of range; clamped")
         plan["zoom"] = 1.12; changed = True

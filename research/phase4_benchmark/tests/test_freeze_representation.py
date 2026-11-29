@@ -17,9 +17,8 @@ def _model(spans):
 
 def test_contract_documents_freeze_representation():
     c = orchestrator.OUTPUT_CONTRACT
-    assert "FREEZE REPRESENTATION" in c
-    assert "end >= start + 0.1" in c
-    assert "NEVER set start==end" in c
+    assert "FREEZE" not in c
+    assert "freeze" not in c.lower()
 
 
 def test_valid_freeze_rejected_verbatim(tmp_path):
@@ -42,8 +41,8 @@ def test_freeze_at_point_rejected_not_expanded(tmp_path):
     cand, opts, ok, conf = translator.translate(m, 0.0, 522.0, store)
     assert ok is False
     assert cand is None  # not rendered; no invented source range / duration
-    assert any("freeze span requires a valid source range" in (c["reason"] or "") for c in conf)
-    assert any("NOT expanded" in (c["reason"] or "") for c in conf)
+    assert any("freeze frames are disabled" in (c["reason"] or "") for c in conf)
+    assert any("NOT preserved" in (c["reason"] or "") for c in conf)
     store.close()
 
 

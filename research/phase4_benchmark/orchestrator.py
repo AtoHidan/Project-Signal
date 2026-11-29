@@ -208,12 +208,12 @@ CREATIVE_OBJECTIVE = ("Produce a grounded creative edit decision for the segment
                       "Withholding a creative decision is valid.")
 OUTPUT_CONTRACT = """Output STRICT JSON only:
 {"concept":"<one-paragraph creative concept>","kind":"action|conversation|cinematic|general",
- "spans":[{"start":<s>,"end":<e>,"speed":<0.75-1.0>,"replay":<bool>,"freeze":<0-2>,"zoom":<1-1.12>,"reason":"<why>"}],
+ "spans":[{"start":,"end":<e>,"speed":<0.75-1.0>,"replay":<bool>,"zoom":<1-1.12>,"reason":"<why>"}],
  "zoom":<1-1.12>,"focus_x":<0.15-0.85>,"reason":"<rationale>",
  "audio_intent":"<music/sfx intent>","effects":["transition","visual","sfx"],
  "model_evidence":{"concepts":["..."]}}
 Rules: spans must be in source chronological order; speed>1 is not allowed; only include fields you use.
-FREEZE REPRESENTATION: a freeze is a held-frame EFFECT, not a zero-length span. Every span MUST have a valid source range with end >= start + 0.1 (seconds). To hold on a single moment, give that span a minimal valid source range around the moment (start=moment, end=moment+0.1) and set "freeze" to the desired hold length in seconds (0-2). NEVER set start==end; a zero-length span is invalid and will not be rendered."""
+"""
 
 
 def run_creative(model, store, logger, evidence_text, objective=None, output_contract=None,
