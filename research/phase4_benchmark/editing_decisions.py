@@ -470,8 +470,9 @@ def edits_to_plan_spans(edits, candidate_start, candidate_end):
     """
     spans = []
     ordered = sorted(edits, key=lambda e: e["start"])
+    last_end = candidate_start
     for e in ordered:
-        a = max(candidate_start, e["start"])
+        a = max(candidate_start, e["start"], last_end)
         b = min(candidate_end, e["end"])
         if b - a < 0.1:
             continue
@@ -484,6 +485,7 @@ def edits_to_plan_spans(edits, candidate_start, candidate_end):
             "zoom": e.get("zoom", 1.0),
             "reason": f"{e['type']} ({e.get('technique', 'engineered')}, source={e.get('source', 'engineered')}): {e.get('reason', '')}",
         })
+        last_end = b
     return spans
 
 
