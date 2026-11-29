@@ -15,4 +15,5 @@ __all__ = [
     "evaluate",
     "creative_profile",
     "moment_selection",
+    "editing_decisions",
 ]

@@ -217,7 +217,8 @@ FREEZE REPRESENTATION: a freeze is a held-frame EFFECT, not a zero-length span. 
 
 
 def run_creative(model, store, logger, evidence_text, objective=None, output_contract=None,
-                 profile_guidance=None, moments=None, moment_guidance=None):
+                 profile_guidance=None, moments=None, moment_guidance=None,
+                 edits=None, edit_guidance=None):
     """Single-turn creative plan. First attempt preserved in full; NO retry.
 
     ``profile_guidance`` (when provided) is injected into the user prompt as
@@ -231,6 +232,16 @@ def run_creative(model, store, logger, evidence_text, objective=None, output_con
     provenance. ``moment_guidance`` is injected into the user prompt as flexible
     moment-selection guidance; the model decides which moments to use based on
     evidence and may record applied_moments in model_evidence.
+
+    ``edits`` (when provided) is a list of pre-selected contextual editing
+    decisions (cuts, pacing, transitions, zooms, replays, sound design,
+    narrative structure) with provenance. ``edit_guidance`` is injected into
+    the user prompt as flexible editing-decision guidance; the model decides
+    which edits to apply based on evidence and may record applied_edits in
+    model_evidence.
+
+    The pre-selected moments list is bounded to the top 8 by score so the
+    prompt never grows unboundedly with the number of detected moments.
     """
     objective = objective or CREATIVE_OBJECTIVE
     output_contract = output_contract or OUTPUT_CONTRACT
@@ -249,6 +260,13 @@ def run_creative(model, store, logger, evidence_text, objective=None, output_con
         moment_budget = max(128, min(m_est, tb // 4))
         moment_guidance_bounded, mm = _bound_text(moment_guidance, moment_budget)
         tb = tb - moment_budget
+    edit_guidance_bounded = None
+    em_ = None
+    if edit_guidance:
+        e_est = _est_tokens(edit_guidance) + 1
+        edit_budget = max(128, min(e_est, tb // 4))
+        edit_guidance_bounded, em_ = _bound_text(edit_guidance, edit_budget)
+        tb = tb - edit_budget
     if evidence_text is None:
         evidence_text, em = build_evidence_text_bounded(store, tb)
     else:
@@ -259,15 +277,24 @@ def run_creative(model, store, logger, evidence_text, objective=None, output_con
             logger.log("profile_guidance_bounded", actor="engineering", stage="creative", **gm)
         if mm:
             logger.log("moment_guidance_bounded", actor="engineering", stage="creative", **mm)
+        if em_:
+            logger.log("edit_guidance_bounded", actor="engineering", stage="creative", **em_)
     parts = [objective, output_contract]
     if guidance:
         parts.append(guidance)
     if moment_guidance_bounded:
         parts.append(moment_guidance_bounded)
+    if edit_guidance_bounded:
+        parts.append(edit_guidance_bounded)
     parts.append(f"EVIDENCE:\n{evidence_text}")
     if moments:
+        bounded_moments = sorted(moments, key=lambda m: m.get("score", 0), reverse=True)[:8]
         parts.append("PRE-SELECTED MOMENTS (engineered, for reference only; the model may accept or veto each):\n"
-                     + "\n".join(f"- [{m['type']}] {m['start']}s-{m['end']}s score={m.get('score',0):.2f} {m.get('reason','')}" for m in moments))
+                     + "\n".join(f"- [{m['type']}] {m['start']}s-{m['end']}s score={m.get('score',0):.2f} {m.get('reason','')}" for m in bounded_moments))
+    if edits:
+        bounded_edits = sorted(edits, key=lambda e: e.get("score", 0), reverse=True)[:8]
+        parts.append("PRE-SELECTED EDITING DECISIONS (engineered, for reference only; the model may accept or veto each):\n"
+                     + "\n".join(f"- [{e['type']}] {e['start']}s-{e['end']}s score={e.get('score',0):.2f} {e.get('reason','')}" for e in bounded_edits))
     msgs = [{"role": "system", "content": "You are a creative-reasoning analyst. You reason ONLY over provided grounded evidence."},
             {"role": "user", "content": "\n\n".join(parts)}]
     res = model.chat(msgs, config.BUDGETS["controller_max_tokens_per_step"])
