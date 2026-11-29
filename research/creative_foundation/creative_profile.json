@@ -35,12 +35,13 @@
     "future_requirement": "optional automatic single-beep censorship of spoken slurs (configurable, default off)"
   },
   "parameter_policy": "Creative parameter ranges are flexible guidance, not mandatory rules. The editor may deviate when narrative or audio context warrants, within safety budgets and guardrails.",
-  "resource_budgets": {"ram_gib": 4, "commit_gib": 4, "vram_gib": 2, "note": "Minimum available headroom enforced by SafetyController (config.SAFETY: min_ram_free_bytes=4 GiB, min_commit_free_bytes=4 GiB, min_vram_free_bytes=2 GiB); abort on breach."},
+  "resource_budgets": {"ram_gib": 4, "commit_gib": 4, "vram_gib": 2, "status": "development_safeguards_only", "note": "Minimum available headroom enforced by SafetyController during research (config.SAFETY). NOT a production policy. Production MUST use adaptive, hardware-agnostic reserves derived from detected capability and live pressure; see ADAPTIVE-RESOURCE-MANAGEMENT.md."},
+  "production_requirements": ["adaptive_hardware_agnostic_resource_management"],
   "guardrails": [
     "No source-specific hardcoded jokes or timestamps; reuse aggregate parameters.",
     "Reuse cached WAV/cuts/audio/transcript/visual evidence.",
     "Targeted visual investigation guided by dialogue, cuts, audio events, narrative context.",
-    "Maintain 4 GiB RAM / 4 GiB commit / 2 GiB VRAM minimum headroom, live progress/ETA, incremental checkpoints.",
+    "Maintain minimum headroom (4 GiB RAM / 4 GiB commit / 2 GiB VRAM in development only), live progress/ETA, incremental checkpoints.",
     "No production modifications, new dependencies, or model downloads. Do not start benchmark Attempt 7 (a prior full-pipeline attempt) without explicit authorization."
   ]
 }

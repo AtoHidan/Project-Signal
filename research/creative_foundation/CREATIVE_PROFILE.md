@@ -49,9 +49,11 @@ safety budgets and guardrails.
 
 ## Guardrails
 No source-specific jokes/timestamps; reuse cached WAV/cuts/audio/transcript/
-visual; targeted visual checks guided by dialogue/cuts/audio; 4 GiB RAM /
-4 GiB commit / 2 GiB VRAM minimum headroom (SafetyController, abort on breach);
-live progress/ETA; incremental checkpoints; no production edits, new deps, or
+visual; targeted visual checks guided by dialogue/cuts/audio; minimum headroom
+(4 GiB RAM / 4 GiB commit / 2 GiB VRAM **development safeguards only**;
+production uses adaptive hardware-agnostic reserves per
+`ADAPTIVE-RESOURCE-MANAGEMENT.md`); live progress/ETA; incremental checkpoints;
+no production edits, new deps, or
 model downloads. Do not start benchmark Attempt 7 (a prior full-pipeline
 attempt) without explicit authorization.
 
