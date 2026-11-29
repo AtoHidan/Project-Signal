@@ -24,7 +24,7 @@ def expand(p):
 
 
 # ---- source + models (read-only) ----
-SOURCE_MEDIA = expand(r"C:\Users\mitso\Desktop\GTA 6 – CRAZY 5-Star Police Chase & Rampage at Vice Ocean Beach!.webm")
+SOURCE_MEDIA = str(ROOT / "media" / "gameplay" / "GTA 6 – CRAZY 5-Star Police Chase & Rampage at Vice Ocean Beach!.webm")
 FFMPEG = expand(_poc["ffmpeg"])
 EXE = expand(_poc["models"]["llama_server"])
 CTRL_MODEL = expand(_poc["models"]["controller"])

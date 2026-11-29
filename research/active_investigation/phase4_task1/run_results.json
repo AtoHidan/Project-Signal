@@ -72,7 +72,7 @@
     "experiment": "Phase 4 Task 1 - Active Evidence Investigation Proof of Concept",
     "foundation": "Alternative A (research/pipeline_reassessment/08_architecture_synthesis.md)",
     "segment": "Rust 40-90s",
-    "source_media": "C:\\Users\\mitso\\Desktop\\Don't play Rust during School Holiday's.webm",
+    "source_media": "media/gameplay/Don't play Rust during School Holiday's.webm",
     "source_media_sha256_prefix": "ab4b8952",
     "models": {
       "llama_server": "%LOCALAPPDATA%\\SIGNAL\\models\\llama-vulkan\\llama-server.exe",

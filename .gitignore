@@ -58,6 +58,12 @@ experiments/
 artifacts/
 scratch/
 tmp/
+media/references/
+media/gameplay/
+backups/
+continuity/
+design/
+research/desktop_artifacts/
 *.mp4
 *.mov
 *.mkv
