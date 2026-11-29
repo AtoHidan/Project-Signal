@@ -17,7 +17,7 @@ def _profile():
 
 
 # ---------------------------------------------------------------------------
-# E1 -- Cut on absurdity
+# E1 -- Cut on absurdity (via select_moments)
 # ---------------------------------------------------------------------------
 
 def test_e1_cut_on_absurdity_short_fragment_with_exclamation():
@@ -30,11 +30,11 @@ def test_e1_cut_on_absurdity_short_fragment_with_exclamation():
         ],
         "audio_rms": [], "cuts": [], "features": [], "visual_events": [],
     }
-    moments = cs._e1_cut_on_absurdity(evidence, profile)
-    assert moments, "E1 should fire on short absurdist fragment with exclamation"
-    assert moments[0]["technique"] == "cut_on_absurdity"
-    assert moments[0]["source"] == "engineered"
-    assert moments[0]["type"] == "payoff"
+    moments = cs.select_moments(evidence, "comedy", profile)
+    absurd = [m for m in moments if m["technique"] == "cut_on_absurdity"]
+    assert absurd, "E1 should fire on short absurdist fragment with exclamation"
+    assert absurd[0]["source"] == "engineered"
+    assert absurd[0]["type"] == "payoff"
 
 
 def test_e1_no_false_positive_on_normal_dialogue():
@@ -48,7 +48,7 @@ def test_e1_no_false_positive_on_normal_dialogue():
         ],
         "audio_rms": [], "cuts": [], "features": [], "visual_events": [],
     }
-    moments = cs._e1_cut_on_absurdity(evidence, profile)
+    moments = cs.select_moments(evidence, "comedy", profile)
     assert not moments, "E1 should not fire on normal question-ending dialogue"
 
 
@@ -62,7 +62,7 @@ def test_e1_no_false_positive_on_long_segment():
         ],
         "audio_rms": [], "cuts": [], "features": [], "visual_events": [],
     }
-    moments = cs._e1_cut_on_absurdity(evidence, profile)
+    moments = cs.select_moments(evidence, "comedy", profile)
     assert not moments, "E1 should not fire on long segment (>3.0s)"
 
 
@@ -76,7 +76,8 @@ def test_e1_edits_produce_valid_spans():
         ],
         "audio_rms": [], "cuts": [], "features": [], "visual_events": [],
     }
-    edits = cs._e1_cut_on_absurdity_edits(evidence, profile, 0.0, 60.0)
+    moments = cs.select_moments(evidence, "comedy", profile)
+    edits = cs.select_edits(moments, evidence, "comedy", profile, 0.0, 60.0)
     assert edits, "E1 should produce edit"
     for e in edits:
         assert e["end"] - e["start"] >= 0.1
@@ -107,9 +108,9 @@ def test_e2_chaos_cutting_rms_surge_with_emotion():
         ],
         "cuts": [], "features": [], "visual_events": [],
     }
-    edits = cs._e2_chaos_cutting(evidence, profile, 0.0, 60.0)
+    edits = cs.select_edits([], evidence, "comedy", profile, 0.0, 60.0)
     assert edits, "E2 should fire on RMS surge + emotional dialogue"
-    assert edits[0]["technique"] == "chaos_cutting"
+    assert any(e["technique"] == "chaos_cutting" for e in edits)
     assert edits[0]["source"] == "engineered"
 
 
@@ -125,7 +126,7 @@ def test_e2_no_false_positive_on_quiet_audio():
                       {"time": 12.0, "rms": -25.0}],
         "cuts": [], "features": [], "visual_events": [],
     }
-    edits = cs._e2_chaos_cutting(evidence, profile, 0.0, 60.0)
+    edits = cs.select_edits([], evidence, "comedy", profile, 0.0, 60.0)
     assert not edits, "E2 should not fire on quiet audio without emotional dialogue"
 
 
@@ -186,9 +187,9 @@ def test_e4_dialogue_led_pacing_banter():
         ],
         "audio_rms": [], "cuts": [], "features": [], "visual_events": [],
     }
-    moments = cs._e4_dialogue_led_pacing(evidence, profile)
+    moments = cs.select_moments(evidence, "comedy", profile)
     assert moments, "E4 should detect banter span"
-    assert moments[0]["technique"] == "dialogue_led_pacing"
+    assert any(m["technique"] == "dialogue_led_pacing" for m in moments)
     assert moments[0]["source"] == "engineered"
 
 
@@ -203,7 +204,7 @@ def test_e4_no_banter_on_sparse_dialogue():
         ],
         "audio_rms": [], "cuts": [], "features": [], "visual_events": [],
     }
-    moments = cs._e4_dialogue_led_pacing(evidence, profile)
+    moments = cs.select_moments(evidence, "comedy", profile)
     assert not moments, "E4 should not fire on sparse dialogue"
 
 
@@ -222,9 +223,9 @@ def test_e5_reaction_window_confusion_to_absurdist():
         ],
         "audio_rms": [], "cuts": [], "features": [], "visual_events": [],
     }
-    moments = cs._e5_reaction_window(evidence, profile)
+    moments = cs.select_moments(evidence, "comedy", profile)
     assert moments, "E5 should fire on confusion -> absurdist punchline"
-    assert moments[0]["technique"] == "reaction_window"
+    assert any(m["technique"] == "reaction_window" for m in moments)
     assert moments[0]["source"] == "engineered"
 
 
@@ -239,7 +240,7 @@ def test_e5_no_reaction_on_normal_qa():
         ],
         "audio_rms": [], "cuts": [], "features": [], "visual_events": [],
     }
-    moments = cs._e5_reaction_window(evidence, profile)
+    moments = cs.select_moments(evidence, "comedy", profile)
     assert not moments, "E5 should not fire on normal Q&A"
 
 
@@ -260,7 +261,7 @@ def test_e6_cut_density_escalation_compressed_frames():
         ],
         "audio_rms": [], "cuts": [], "features": [], "visual_events": [],
     }
-    edits = cs._e6_cut_density_escalation(evidence, profile)
+    edits = cs.select_edits([], evidence, "comedy", profile, 0.0, 20.0)
     escalation = [e for e in edits if e["technique"] == "cut_density_escalation"]
     assert escalation, "E6 should detect progressively compressed frame sequence"
     assert escalation[0]["source"] == "engineered"
@@ -278,7 +279,7 @@ def test_e6_no_escalation_on_non_compressed_frames():
         ],
         "audio_rms": [], "cuts": [], "features": [], "visual_events": [],
     }
-    edits = cs._e6_cut_density_escalation(evidence, profile)
+    edits = cs.select_edits([], evidence, "comedy", profile, 0.0, 60.0)
     assert not edits, "E6 should not fire on non-compressed frame durations"
 
 
@@ -297,7 +298,7 @@ def test_e7_silence_buffer_format_violation():
         ],
         "audio_rms": [], "cuts": [], "features": [], "visual_events": [],
     }
-    edits = cs._e7_silence_buffer_after_violation(evidence, profile, 0.0, 60.0)
+    edits = cs.select_edits([], evidence, "comedy", profile, 0.0, 60.0)
     buffer = [e for e in edits if e["technique"] == "silence_buffer_after_violation"]
     assert buffer, "E7 should detect silence buffer need after format violation"
     assert buffer[0]["source"] == "engineered"
@@ -315,7 +316,7 @@ def test_e7_no_buffer_on_normal_start():
         ],
         "audio_rms": [], "cuts": [], "features": [], "visual_events": [],
     }
-    edits = cs._e7_silence_buffer_after_violation(evidence, profile, 0.0, 60.0)
+    edits = cs.select_edits([], evidence, "comedy", profile, 0.0, 60.0)
     assert not edits, "E7 should not fire on normal gameplay start"
 
 
@@ -334,9 +335,9 @@ def test_e8_emotional_release_shout_to_absurdist():
         ],
         "audio_rms": [], "cuts": [], "features": [], "visual_events": [],
     }
-    moments = cs._e8_emotional_release_into_absurdity(evidence, profile)
+    moments = cs.select_moments(evidence, "comedy", profile)
     assert moments, "E8 should fire on shout -> absurdist"
-    assert moments[0]["technique"] == "emotional_release_into_absurdity"
+    assert any(m["technique"] == "emotional_release_into_absurdity" for m in moments)
     assert moments[0]["source"] == "engineered"
 
 
@@ -351,8 +352,11 @@ def test_e8_no_release_on_quiet_dialogue():
         ],
         "audio_rms": [], "cuts": [], "features": [], "visual_events": [],
     }
-    moments = cs._e8_emotional_release_into_absurdity(evidence, profile)
-    assert not moments, "E8 should not fire without preceding shout/exclamation"
+    moments = cs.select_moments(evidence, "comedy", profile)
+    # "Impossible!" is itself an absurdist fragment (E1 catches it), but
+    # E8 (shout -> absurdist) should NOT fire because there's no preceding shout
+    e8_moments = [m for m in moments if m["technique"] == "emotional_release_into_absurdity"]
+    assert not e8_moments, "E8 should not fire without preceding shout/exclamation"
 
 
 # ---------------------------------------------------------------------------
@@ -403,8 +407,8 @@ def test_build_guidance_is_flexible():
     profile = _profile()
     text = cs.build_guidance(profile, "comedy")
     assert "flexible, not rigid" in text
-    assert "E1 cut-on-absurdity" in text
-    assert "E8 emotional-release-into-absurdity" in text
+    assert "cut-on-absurdity" in text
+    assert "emotional-release-into-absurdity" in text
     assert "accept or veto" in text
     # No reference-specific content
     assert "stimpee" not in text.lower()

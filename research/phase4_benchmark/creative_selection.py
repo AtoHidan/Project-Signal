@@ -13,8 +13,11 @@ inference, no production modifications, no Attempt 7.
 """
 from __future__ import annotations
 
+import math
 import re as _re
 from typing import Any
+
+DT = 0.1  # analysis grid step (s), matches ebur128's 10 Hz momentary output
 
 
 # ---------------------------------------------------------------------------
@@ -146,13 +149,14 @@ def select_edits(moments, evidence, editing_mode, profile, candidate_start, cand
     E1 cut-on-absurdity, E2 chaos-cutting, E3 frame-establish-before-setup
     (suppression), E7 silence-buffer-after-violation.
 
-    Returns candidate edit dicts compatible with editing_decisions.edit format:
+    Returns candidate edit dicts compatible with editing_decisions format:
     start, end, type, speed, replay, freeze, zoom, focus_x, audio_intent,
     effects, reason, source, technique, context_refs.
     """
     edits = []
     edits.extend(_e1_cut_on_absurdity_edits(evidence, profile, candidate_start, candidate_end))
     edits.extend(_e2_chaos_cutting(evidence, profile, candidate_start, candidate_end))
+    edits.extend(_e6_cut_density_escalation(evidence, profile))
     edits.extend(_e7_silence_buffer_after_violation(evidence, profile, candidate_start, candidate_end))
     return edits
 
@@ -183,7 +187,7 @@ def build_guidance(profile, editing_mode):
 
 
 # ---------------------------------------------------------------------------
-# E1 -- Cut on absurdity (Cutpoint scorer-style: short absurdist segments)
+# E1 -- Cut on absurdity (Cutpoint-style: short absurdist segments)
 # ---------------------------------------------------------------------------
 
 def _e1_cut_on_absurdity(evidence, profile):
@@ -240,8 +244,7 @@ def _e1_cut_on_absurdity_edits(evidence, profile, candidate_start, candidate_end
 
 
 # ---------------------------------------------------------------------------
-# E2 -- Chaos cutting during emotional peaks (Cutpoint scorer-style: RMS surge
-# + emotional dialogue -> cut at audio peaks)
+# E2 -- Chaos cutting during emotional peaks
 # ---------------------------------------------------------------------------
 
 def _e2_chaos_cutting(evidence, profile, candidate_start, candidate_end):
@@ -483,8 +486,7 @@ def _e7_silence_buffer_after_violation(evidence, profile, candidate_start, candi
 
     Generic: when the first segment is a long monologue (>15s from start) and
     is followed by a different content type after a gap <1s, emit a pacing edit
-    holding the violation frame to extend the silence buffer so the subversion
-    lands.
+    holding the violation frame so the subversion lands.
     """
     edits = []
     dialogue = _dialogue(evidence)
@@ -548,7 +550,7 @@ def _e8_emotional_release_into_absurdity(evidence, profile):
                     "type": "payoff",
                     "base_score": 0.8,
                     "evidence_ids": [f"shout_{seg['start']}_{seg['end']}", f"absurd_{later['start']}_{later['end']}"],
-                    "reason": "Emotional release into absurdity: shout -> absurdist (E8).",
+                    "reason": f"Emotional release into absurdity: shout -> absurdist (E8).",
                     "source": "engineered",
                     "technique": "emotional_release_into_absurdity",
                     "context_refs": [],
@@ -585,11 +587,22 @@ def score_and_rank(moments, edits, editing_mode, profile, max_moments=8, max_edi
 
     Returns (ranked_moments, ranked_edits).
     """
+    profile = profile or {}
     for m in moments:
         if m.get("source") != "ai":
+            weights = {}
+            for k, v in profile.get("editing_modes", {}).get(editing_mode, {}).items():
+                if isinstance(v, (int, float)):
+                    weights[k] = float(v)
+            if not weights:
+                weights = {"loudness": 1.0, "speech": 1.0, "laughter": 1.0, "scene": 1.0, "continuity": 1.0}
             m["score"] = _score_reference_moment(m, editing_mode, profile)
-
     moments.sort(key=lambda m: (-m.get("score", 0), m["start"]))
     edits.sort(key=lambda e: (-e.get("score", 0), e["start"]))
-
     return moments[:max_moments], edits[:max_edits]
+
+
+def score_and_rank_moments_edits(moments, edits, editing_mode, profile,
+                                 max_moments=8, max_edits=8):
+    """Alias for score_and_rank."""
+    return score_and_rank(moments, edits, editing_mode, profile, max_moments, max_edits)
