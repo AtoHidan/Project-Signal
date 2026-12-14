@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  A proprietary, local, AI-powered gaming content studio. From gameplay capture to intelligent<br/>
+  A local, AI-powered gaming content studio with MIT-licensed source code. From gameplay capture to intelligent<br/>
   content creation — all on your machine.
 </p>
 
@@ -174,4 +174,6 @@ Subsequent launches automatically reconcile changed Python dependencies.
 
 ---
 
-*PROJECT SIGNAL is proprietary, closed-source software. All rights reserved. Third-party dependencies (OBS/libobs, FFmpeg, Qt, AI models) retain their respective licenses — see [THIRD_PARTY.md](THIRD_PARTY.md).*
+## License
+
+SIGNAL’s original source code is available under the [MIT License](LICENSE). The [license scope](LICENSE-SCOPE.md) excludes branding and certain research materials; [third-party components](THIRD_PARTY.md) retain their own licenses.

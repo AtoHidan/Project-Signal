@@ -1,6 +1,6 @@
 # Dependencies and model licenses
 
-SIGNAL’s own source is MIT-licensed. Dependencies retain their own licenses.
+SIGNAL’s own source is licensed under [MIT](LICENSE), with exclusions described in [LICENSE-SCOPE.md](LICENSE-SCOPE.md). Dependencies and third-party assets retain their own licenses, including the [Inter font](signal_studio/assets/Inter-LICENSE.txt).
 The Windows portable distribution dynamically loads Qt; it is not statically linked.
 Optional Whisper, vision and text model weights are not bundled in the portable
 package. The small MIT-licensed Silero VAD model ships with faster-whisper for

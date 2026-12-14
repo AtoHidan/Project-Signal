@@ -92,4 +92,4 @@ Do not force-push or overwrite collaborator changes.
 
 ## Licensing Notice
 
-SIGNAL is proprietary software. Third-party dependencies retain their respective licenses. See [THIRD_PARTY.md](../THIRD_PARTY.md) and [ROADMAP.md](../ROADMAP.md#licensing-gate) for licensing gate details.
+SIGNAL’s own source is available under the [MIT License](../LICENSE). For branding and other exclusions, see [LICENSE-SCOPE.md](../LICENSE-SCOPE.md). Third-party dependencies retain their respective licenses. See [THIRD_PARTY.md](../THIRD_PARTY.md) and [ROADMAP.md](../ROADMAP.md#licensing-gate) for licensing gate details.

@@ -102,7 +102,6 @@ Thumbs.db
 !/docs/NATIVE-MEDIA-PHASE-2.md
 /PROGRESS.md
 /VALIDATION.md
-/LICENSE
 /.github/instructions/
 /scripts/validate_*.py
 /scripts/creative_rd_probe.py

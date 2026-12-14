@@ -31,6 +31,6 @@ The canonical SIGNAL mark is stored at `assets/brand/signal-mark.svg` (a metalli
 
 ## Licensing
 
-SIGNAL is proprietary, closed-source software. All rights reserved.
+The SIGNAL name, logos, icons, and brand artwork are excluded from the software’s MIT license. See [LICENSE-SCOPE.md](LICENSE-SCOPE.md).
 
 Third-party dependencies (OBS/libobs, FFmpeg, Qt, AI models) retain their respective licenses. See THIRD_PARTY.md for full attribution.
